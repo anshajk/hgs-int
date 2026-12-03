@@ -1,4 +1,6 @@
 # secrets — never commit
+analyst_keys.txt
+.envrc
 .env
 .env.local
 .env*.local

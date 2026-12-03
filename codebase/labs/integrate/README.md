@@ -33,6 +33,12 @@ home, in this repo: https://github.com/new-programs-ik/fde-curriculum
 
 ## 0. See the demo first (2 min)
 
+**New to MCP?** Start with the [small FastMCP teaching version](fastmcp_intro/README.md):
+two real MCP tools, local stdio transport, scope checks, and audit output, with no
+keys or network after dependency setup. Its optional write walkthrough adds
+real local tickets, idempotent replay, and Tenacity backoff. The original
+four-proof demo below is unchanged.
+
 ```bash
 cd "$(git rev-parse --show-toplevel)"/codebase/labs/integrate
 python3 mcp_demo.py            # four proofs, end to end
