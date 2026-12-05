@@ -3,7 +3,7 @@ name = "meridian-fastmcp-intro"
 version = "0.1.0"
 description = "A small, offline FastMCP teaching example"
 requires-python = ">=3.11"
-dependencies = ["fastmcp==4.2.6", "httpx>=0.28,<1", "tenacity>=9,<10"]
+dependencies = ["fastmcp==4.2.6", "httpx>=0.28,<1", "tenacity>=9,<10", "boto3>=1.43,<2"]
 
 [dependency-groups]
 dev = ["pytest>=8,<10"]

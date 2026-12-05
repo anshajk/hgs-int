@@ -2,6 +2,8 @@
 
 Three ways to run the bank. This page is the third.
 
+> **Hardened AWS-only automation (SSM + CloudFront HTTPS + Secrets Manager + AgentCore Runtimes):** see [AWS_STACK.md](./AWS_STACK.md) and [`aws_stack.sh`](./aws_stack.sh).
+
 | Where | Command | Good for |
 |---|---|---|
 | Hosted class instance | nothing — it's always on | following along in class |

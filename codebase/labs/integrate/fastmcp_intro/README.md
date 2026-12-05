@@ -8,6 +8,10 @@ The original [governed-door demo](../mcp_demo.py) is unchanged. This introductio
 also offers an **opt-in third tool**, `create_ticket`, to teach safe-to-retry
 writes and Tenacity backoff against your local Meridian app.
 
+For AWS hosting, follow [Deploy the same server to AgentCore Runtime](agentcore/README.md).
+It includes the container, IAM setup, deployment commands, and optional cloud writes.
+The existing stdio demo below is unchanged.
+
 ## Reading order
 
 Each file has one job:
@@ -199,11 +203,14 @@ analyst's scope and have a `learnerId`, because Meridian's replay protection onl
 applies to learner-scoped keys. The API remains authoritative for dispute access.
 The two original lookup/policy tools still use their local sample data.
 
-The tool is only registered when the server is started with `--enable-writes`
+In the local stdio path, the tool is only registered with `--enable-writes`
 and an exported `MERIDIAN_API_KEY`. `--simulate-failures` is separate and explicit;
-normal write-enabled server use does not inject errors. Only localhost HTTP
-destinations are allowed, redirects are not followed, and environment HTTP
+normal write-enabled server use does not inject errors. This path allows only
+localhost HTTP destinations; redirects are not followed, and environment HTTP
 proxies are disabled. The default demo never forwards a key or enables writes.
+The separate [Runtime adapter](runtime_server.py) explicitly opts into remote
+HTTPS writes when configured with a Secrets Manager ARN; see the
+[deployment guide](agentcore/README.md).
 
 These are **sequential retry/replay demonstrations**, not an exactly-once
 guarantee under arbitrary concurrent writes. There is no retry of the entire

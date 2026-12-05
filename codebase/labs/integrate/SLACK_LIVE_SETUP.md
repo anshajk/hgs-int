@@ -33,6 +33,22 @@ of which the governed one is the course's answer.
    SLACK_WEBHOOK_URL=https://hooks.slack.com/services/…   # optional
    ```
 
+### macOS: Python certificate errors
+
+If either command fails with `CERTIFICATE_VERIFY_FAILED: unable to get local
+issuer certificate`, your Python installation may be missing its default CA
+bundle. Point Python at the installed `certifi` bundle:
+
+```bash
+export SSL_CERT_FILE="$(python3 -m certifi)"
+```
+
+If `certifi` is missing, install it in the same Python environment with
+`python3 -m pip install certifi`. Keep the export in your local, ignored
+`codebase/.envrc` if using direnv, then run `direnv allow` from `codebase/`.
+Otherwise, run the export in the terminal before the Slack commands.
+This keeps certificate verification enabled; do not disable TLS verification.
+
 ## B. The three integration rungs
 
 | Rung | What | Governance | When |

@@ -1,4 +1,4 @@
-"""Local Meridian HTTP calls. Only post_ticket is retried."""
+"""Meridian HTTP calls. Localhost by default; only post_ticket is retried."""
 
 import json
 import sys
@@ -36,15 +36,26 @@ class MeridianAPI:
     def __init__(
         self, analyst: str, api_key: str, base_url: str,
         simulate_failures: bool = False,
+        *, allow_remote_https: bool = False,
     ) -> None:
         destination = urlsplit(base_url)
+        local = (
+            destination.scheme == "http"
+            and destination.hostname in ("localhost", "127.0.0.1", "::1")
+        )
+        remote = (
+            allow_remote_https and destination.scheme == "https"
+            and destination.hostname is not None
+        )
         if (
-            destination.scheme != "http"
-            or destination.hostname not in ("localhost", "127.0.0.1", "::1")
+            not (local or remote)
             or destination.username or destination.password
             or destination.query or destination.fragment
         ):
-            raise ValueError("Writes require a localhost HTTP Meridian URL")
+            raise ValueError(
+                "Writes require a localhost HTTP Meridian URL "
+                "or explicitly enabled remote HTTPS"
+            )
         self.base_url = base_url.rstrip("/")
         self.headers = {"Authorization": f"Bearer {api_key}"}
         self.scope = f"type_{analyst}"

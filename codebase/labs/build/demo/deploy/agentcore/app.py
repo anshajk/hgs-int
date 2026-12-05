@@ -68,13 +68,34 @@ except ImportError:
             print("(stdlib shim) AgentCore contract on :%d — GET /ping, POST /invocations" % port)
             HTTPServer(("127.0.0.1", port), H).serve_forever()
 
+def _resolve_api_key() -> str:
+    key = os.environ.get("MERIDIAN_API_KEY", "").strip()
+    if MOCK or key:
+        return key
+    secret_arn = os.environ.get("MERIDIAN_API_KEY_SECRET_ARN", "").strip()
+    if secret_arn:
+        import boto3
+        from botocore.utils import ArnParser
+
+        region = ArnParser().parse_arn(secret_arn)["region"]
+        secret = boto3.client("secretsmanager", region_name=region).get_secret_value(
+            SecretId=secret_arn
+        )
+        return secret.get("SecretString", "").strip()
+    return ""
+
+
 BASE_URL = os.environ.get(
-    "MERIDIAN_BASE_URL", "https://ik-fde-casestudy-bank.vercel.app/api/v1")
-API_KEY = os.environ.get("MERIDIAN_API_KEY", "")
+    "MERIDIAN_BASE_URL", "https://ik-fde-casestudy-bank.vercel.app/api/v1"
+).rstrip("/")
+API_KEY = _resolve_api_key()
 MODEL_ID = os.environ.get(
     "MODEL_ID", "us.anthropic.claude-haiku-4-5-20251001-v1:0")
 if not MOCK and not API_KEY:
-    raise SystemExit("Set MERIDIAN_API_KEY (or run the $0 floor: MERIDIAN_MOCK=1)")
+    raise SystemExit(
+        "Set MERIDIAN_API_KEY or MERIDIAN_API_KEY_SECRET_ARN "
+        "(or run the $0 floor: MERIDIAN_MOCK=1)"
+    )
 
 CITATION = re.compile(r"\[chunks?\s*\d[\d,\s–—-]*\]", re.I)  # [chunk 24] or [chunks 21-24, 4]
 MONEY_CLAIM = re.compile(r"provisional credit|refund|reimburse", re.I)
@@ -106,6 +127,7 @@ def _meridian(path, method="GET", body=None, idem_key=None):
         data=json.dumps(body).encode() if body else None,
         headers={"Authorization": f"Bearer {API_KEY}",
                  "Content-Type": "application/json",
+                 "User-Agent": "MeridianTriageAgent/1.0",
                  **({"Idempotency-Key": idem_key} if idem_key else {})})
     with urllib.request.urlopen(req, timeout=25) as r:
         return json.loads(r.read())
