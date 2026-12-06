@@ -19,8 +19,8 @@ import asyncio
 import json
 import sys
 
-from common import (C, MODEL_FAST, MeridianData, banner, okline, parse_args,
-                    require_aws_or_exit, span)
+from common import (C, MODEL_FAST, MeridianData, banner, configure_litellm,
+                    okline, parse_args, require_aws_or_exit, span)
 
 ARGS = parse_args(sys.argv[1:])
 DATA = MeridianData(mock=ARGS["mock"])
@@ -41,8 +41,7 @@ def _load_dispute_impl(dispute_id: int) -> str:
 
 async def live() -> None:
     # Imports live inside so --mock never needs the SDK installed.
-    import litellm
-    litellm.modify_params = True  # Bedrock requires tools= when history has tool calls
+    configure_litellm()
     from agents import Agent, Runner, function_tool, set_tracing_disabled
     from agents.extensions.models.litellm_model import LitellmModel
 

@@ -38,7 +38,8 @@ import sys
 import uuid
 
 from common import (BASE_URL, C, MODEL_FAST, MODEL_SMART, MeridianData, banner,
-                    blocked, okline, parse_args, require_aws_or_exit, span)
+                    blocked, configure_litellm, okline, parse_args,
+                    require_aws_or_exit, span)
 
 ARGS = parse_args(sys.argv[1:])
 ARGS["tripwire"] = "--tripwire" in sys.argv  # force an uncited claim → watch it get BLOCKED
@@ -122,8 +123,7 @@ def write_back(recommendation: str, escalated_to_human: bool) -> dict:
 
 # ---------------------------------------------------------------- live pipeline
 async def live() -> None:
-    import litellm
-    litellm.modify_params = True
+    configure_litellm()
     from agents import Agent, Runner, function_tool, set_tracing_disabled
     from agents.extensions.models.litellm_model import LitellmModel
 

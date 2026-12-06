@@ -30,6 +30,8 @@ def load_env() -> None:
 
 load_env()
 
+os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")
+
 BASE_URL = os.environ.get(
     "MERIDIAN_BASE_URL", "https://ik-fde-casestudy-bank.vercel.app/api/v1"
 )
@@ -41,6 +43,25 @@ MODEL_SMART = os.environ.get(
     "MODEL_SMART", "bedrock/converse/us.anthropic.claude-sonnet-4-5-20250929-v1:0"
 )
 os.environ.setdefault("AWS_DEFAULT_REGION", os.environ.get("BEDROCK_REGION", "us-east-1"))
+
+
+def configure_litellm() -> None:
+    """Enable Bedrock Converse tool history + register custom/newer Converse models."""
+    import litellm
+
+    litellm.modify_params = True
+    litellm.suppress_debug_info = True
+    for model_id in {MODEL_FAST, MODEL_SMART}:
+        if model_id.startswith("bedrock/converse/") and not litellm.supports_function_calling(model=model_id):
+            bare = model_id.removeprefix("bedrock/")  # converse/<id>
+            raw = model_id.removeprefix("bedrock/converse/")
+            spec = {
+                "litellm_provider": "bedrock_converse",
+                "mode": "chat",
+                "supports_function_calling": True,
+                "supports_tool_choice": True,
+            }
+            litellm.register_model({model_id: spec, bare: spec, raw: spec})
 
 
 # ---- console trace (what AgentCore Observability gives you for free, by hand) ----

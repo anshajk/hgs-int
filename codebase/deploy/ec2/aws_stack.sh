@@ -426,7 +426,8 @@ PY
     [[ "$TRIAGE_ID" == "None" ]] && TRIAGE_ID=""
   fi
   TRIAGE_ARTIFACT="{\"codeConfiguration\":{\"code\":{\"s3\":{\"bucket\":\"${S3_BUCKET}\",\"prefix\":\"${TRIAGE_RUNTIME_NAME}/deployment_package.zip\"}},\"runtime\":\"PYTHON_3_12\",\"entryPoint\":[\"app.py\"]}}"
-  TRIAGE_ENV="{\"MERIDIAN_BASE_URL\":\"${API_BASE_URL}\",\"MERIDIAN_API_KEY_SECRET_ARN\":\"${SECRET_A_ARN}\"}"
+  TRIAGE_MODEL="${MODEL_ID:-us.anthropic.claude-haiku-4-5-20251001-v1:0}"
+  TRIAGE_ENV="{\"MERIDIAN_BASE_URL\":\"${API_BASE_URL}\",\"MERIDIAN_API_KEY_SECRET_ARN\":\"${SECRET_A_ARN}\",\"MODEL_ID\":\"${TRIAGE_MODEL}\"}"
   if [[ -z "$TRIAGE_ID" ]]; then
     TRIAGE_OUT="$(aws bedrock-agentcore-control create-agent-runtime --region "$AWS_REGION" \
       --agent-runtime-name "$TRIAGE_RUNTIME_NAME" \

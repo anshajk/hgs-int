@@ -20,14 +20,16 @@ Every demo accepts `--mock` — identical output shape, zero network, zero keys.
 ## 0. Pre-class checklist (T-30 min)
 
 ```bash
-cd "$(git rev-parse --show-toplevel)"/codebase/labs/build/demo
+cd "$(git rev-parse --show-toplevel)"
+source .venv/bin/activate             # root venv with openai-agents[litellm], strands-agents, boto3, requests
+cd codebase/labs/build/demo
 cp .env.example .env                  # fill MERIDIAN_API_KEY (mint: platform README)
-cp ../../../aws.env.example aws.env   # AWS keys for the Bedrock beats (or use ~/.aws)
+cp ../../../aws.env.example aws.env   # AWS keys for the Bedrock beats (or use ~/.aws / AWS_PROFILE)
 set -a; source aws.env; set +a        # what the technical demo does on camera
                                       # (already exports the two AWS keys — and env
                                       #  vars WIN over ~/.aws, so unset them to go back)
-python3 -c "import boto3; print(boto3.client('sts').get_caller_identity()['Arn'])"
-python3 demo1_primitives.py --mock    # rehearsal — should end "final agent: Evidence"
+python -c "import boto3; print(boto3.client('sts').get_caller_identity()['Arn'])"
+python demo1_primitives.py --mock     # rehearsal — should end "final agent: Evidence"
 curl -s -H "Authorization: Bearer $(grep MERIDIAN_API_KEY .env | cut -d= -f2)" \
   https://ik-fde-casestudy-bank.vercel.app/api/v1/me   # expect your analyst JSON
 cd deploy && ./deploy.sh              # stage the FALLBACK copy (see ops decision below)
@@ -46,7 +48,7 @@ Facts to know cold:
 - **Login for the console reveal:** `jason.soto@meridianbank.com` (email-only
   login) → open `/disputes/29`.
 
-## 1. Demo 1 — the primitives (`python3 demo1_primitives.py`)
+## 1. Demo 1 — the primitives (`python demo1_primitives.py`)
 
 Narrate three beats: (1) the **model** chose to call `load_dispute`, the
 **harness** executed it; (2) the **handoff** moved control Triage → Evidence;
@@ -54,7 +56,7 @@ Narrate three beats: (1) the **model** chose to call `load_dispute`, the
 
 Real captured output: [`logs/demo1.txt`](logs/demo1.txt).
 
-## 2. Demo 2 — the end-to-end pipeline (`python3 demo2_pipeline.py`)
+## 2. Demo 2 — the end-to-end pipeline (`python demo2_pipeline.py`)
 
 Run right after the predict-the-pipeline activity; score predictions against
 the stream. Three moments to point at:
@@ -76,7 +78,7 @@ output guardrail block it into a human-review ticket:
 
 Real captured output: [`logs/demo2_tripwire.txt`](logs/demo2_tripwire.txt).
 
-## 3. Demo 3 — Strands portability (`python3 demo3_strands.py`)
+## 3. Demo 3 — Strands portability (`python demo3_strands.py`)
 
 One screen of code, then the run. The point is what DIDN'T change (tool,
 instructions, mental model). Deep dive: `../../../docs/strands-agents.md`.

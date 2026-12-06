@@ -68,6 +68,20 @@ EOF
 **Prerequisites:** Docker Desktop (running), Node 20+, Python 3.11+, `uv`. Optional: AWS CLI v2
 for ☁️, a Slack workspace for 💬, and a local Ollama model for 🤖.
 
+### One-time Python `.venv` setup (for live Bedrock, Strands, AgentCore & Slack runs)
+
+The `--mock` floor uses only the Python standard library. To run the live Bedrock/MCP/Slack
+paths with `python ...`, create a virtual environment once at the repository root:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install --upgrade pip certifi
+export SSL_CERT_FILE="$(python -m certifi)"
+pip install "openai-agents[litellm]" strands-agents bedrock-agentcore boto3 requests \
+  "httpx>=0.28,<1" "tenacity>=9,<10" "fastmcp==4.2.6" slack_sdk "psycopg[binary]>=3.1" pytest
+```
+
 | Marker | Meaning |
 |---|---|
 | ⏳ | Keeps running. Leave this terminal open and use a new one for the next command |
@@ -213,8 +227,10 @@ Expect: `401`, `200`, `403`. The server enforces scope, so the model can never w
 ## 03 · Building Production Agents
 
 Demos 1–4: the agent primitives, the end-to-end pipeline with guardrails, a second harness,
-and the deploy ladder. Every demo takes `--mock` ($0, no AWS). Drop `--mock` to run live on
-Bedrock; live, demo 2 writes its ticket into the Ops Console (refresh `http://localhost:3100/disputes/29`).
+and the deploy ladder. Every demo takes `--mock` ($0, no AWS). Activate `source .venv/bin/activate`
+and drop `--mock` (`python demo1_primitives.py`, `python demo2_pipeline.py --dispute 29`,
+`python demo3_strands.py`) to run live on Bedrock; live, demo 2 writes its ticket into the Ops Console
+(refresh `http://localhost:3100/disputes/29`).
 
 ### 03 - Run Agent Primitives Demo
 *Demo 1 — the primitives, one at a time.*
