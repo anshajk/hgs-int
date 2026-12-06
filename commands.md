@@ -82,6 +82,10 @@ pip install "openai-agents[litellm]" strands-agents bedrock-agentcore boto3 requ
   "httpx>=0.28,<1" "tenacity>=9,<10" "fastmcp==4.2.6" slack_sdk "psycopg[binary]>=3.1" pytest
 ```
 
+**Optional (instructor trace UI only — not required for learners):** `pip install arize-phoenix openinference-instrumentation-openai-agents`
+and run `PHOENIX_HOST=127.0.0.1 python -m phoenix.server.main serve` (`http://127.0.0.1:6006`).
+Demos 1 & 2 auto-detect `:6006` when present and silently skip it when Phoenix isn't installed or running.
+
 | Marker | Meaning |
 |---|---|
 | ⏳ | Keeps running. Leave this terminal open and use a new one for the next command |

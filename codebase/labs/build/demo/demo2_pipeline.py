@@ -37,9 +37,10 @@ import re
 import sys
 import uuid
 
-from common import (BASE_URL, C, MODEL_FAST, MODEL_SMART, MeridianData, banner,
-                    blocked, configure_litellm, okline, parse_args,
-                    require_aws_or_exit, span)
+from common import (BASE_URL, C, MODEL_FAST, MODEL_SMART, PHOENIX_UI_URL,
+                    MeridianData, banner, blocked, configure_litellm,
+                    configure_tracing, okline, parse_args, require_aws_or_exit,
+                    span)
 
 ARGS = parse_args(sys.argv[1:])
 ARGS["tripwire"] = "--tripwire" in sys.argv  # force an uncited claim → watch it get BLOCKED
@@ -124,10 +125,9 @@ def write_back(recommendation: str, escalated_to_human: bool) -> dict:
 # ---------------------------------------------------------------- live pipeline
 async def live() -> None:
     configure_litellm()
-    from agents import Agent, Runner, function_tool, set_tracing_disabled
+    tracer_provider = configure_tracing("meridian-demo")
+    from agents import Agent, Runner, function_tool, trace
     from agents.extensions.models.litellm_model import LitellmModel
-
-    set_tracing_disabled(True)
 
     load_dispute = function_tool(_load_dispute)
     gather_evidence = function_tool(_gather_evidence)
@@ -180,26 +180,30 @@ async def live() -> None:
     print(f"{C.DIM}model routing: fast={MODEL_FAST.split('/')[-1]}  "
           f"smart={MODEL_SMART.split('/')[-1]}{C.END}\n")
 
-    result = Runner.run_streamed(triage, f"Work dispute {DISPUTE_ID} end to end.",
-                                 max_turns=20)
-    current = "Triage"
-    async for ev in result.stream_events():
-        if ev.type == "agent_updated_stream_event":
-            if ev.new_agent.name != current:
-                span("handoff", f"{current} ➜ {ev.new_agent.name}",
-                     f"model: {MODEL_SMART.split('/')[-1] if ev.new_agent.name=='Policy' else MODEL_FAST.split('/')[-1]}")
-                current = ev.new_agent.name
-        elif ev.type == "run_item_stream_event" and ev.item.type == "message_output_item":
-            from agents import ItemHelpers
-            text = ItemHelpers.text_message_output(ev.item).strip()
-            if text:
-                print(f"{C.DIM}    ┌─ {current} ─────────────{C.END}")
-                for ln in text.splitlines():
-                    print(f"    {ln}")
-                print(f"{C.DIM}    └──────────────────────{C.END}")
+    with trace(f"Demo 2 — Pipeline (dispute {DISPUTE_ID})"):
+        result = Runner.run_streamed(triage, f"Work dispute {DISPUTE_ID} end to end.",
+                                     max_turns=20)
+        current = "Triage"
+        async for ev in result.stream_events():
+            if ev.type == "agent_updated_stream_event":
+                if ev.new_agent.name != current:
+                    span("handoff", f"{current} ➜ {ev.new_agent.name}",
+                         f"model: {MODEL_SMART.split('/')[-1] if ev.new_agent.name=='Policy' else MODEL_FAST.split('/')[-1]}")
+                    current = ev.new_agent.name
+            elif ev.type == "run_item_stream_event" and ev.item.type == "message_output_item":
+                from agents import ItemHelpers
+                text = ItemHelpers.text_message_output(ev.item).strip()
+                if text:
+                    print(f"{C.DIM}    ┌─ {current} ─────────────{C.END}")
+                    for ln in text.splitlines():
+                        print(f"    {ln}")
+                    print(f"{C.DIM}    └──────────────────────{C.END}")
 
     final = result.final_output or ""
     finish(final)
+    if tracer_provider is not None:
+        tracer_provider.force_flush(timeout_millis=5000)
+        okline(f"telemetry exported → {PHOENIX_UI_URL} (project: meridian-demo)")
 
 
 # ---------------------------------------------------------------- mock pipeline

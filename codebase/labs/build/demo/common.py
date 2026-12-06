@@ -6,6 +6,7 @@ Two backends behind one interface (the same seam the platform agent uses):
 
 Every demo runs with --mock so the class never blocks on wifi or quotas.
 """
+
 from __future__ import annotations
 
 import json
@@ -16,6 +17,7 @@ import uuid
 from pathlib import Path
 
 HERE = Path(__file__).parent
+
 
 # ---- .env loading (stdlib only — no python-dotenv dependency) ----
 def load_env() -> None:
@@ -42,7 +44,10 @@ MODEL_FAST = os.environ.get(
 MODEL_SMART = os.environ.get(
     "MODEL_SMART", "bedrock/converse/us.anthropic.claude-sonnet-4-5-20250929-v1:0"
 )
-os.environ.setdefault("AWS_DEFAULT_REGION", os.environ.get("BEDROCK_REGION", "us-east-1"))
+PHOENIX_UI_URL = os.environ.get("PHOENIX_UI_URL", "http://127.0.0.1:6006").rstrip("/")
+os.environ.setdefault(
+    "AWS_DEFAULT_REGION", os.environ.get("BEDROCK_REGION", "us-east-1")
+)
 
 
 def configure_litellm() -> None:
@@ -52,7 +57,9 @@ def configure_litellm() -> None:
     litellm.modify_params = True
     litellm.suppress_debug_info = True
     for model_id in {MODEL_FAST, MODEL_SMART}:
-        if model_id.startswith("bedrock/converse/") and not litellm.supports_function_calling(model=model_id):
+        if model_id.startswith(
+            "bedrock/converse/"
+        ) and not litellm.supports_function_calling(model=model_id):
             bare = model_id.removeprefix("bedrock/")  # converse/<id>
             raw = model_id.removeprefix("bedrock/converse/")
             spec = {
@@ -64,10 +71,47 @@ def configure_litellm() -> None:
             litellm.register_model({model_id: spec, bare: spec, raw: spec})
 
 
+def configure_tracing(project_name: str = "meridian-demo"):
+    """Export OpenAI Agents SDK spans to local Arize Phoenix if running; else disable cleanly."""
+    import urllib.request
+    from agents import set_tracing_disabled
+
+    try:
+        with urllib.request.urlopen(PHOENIX_UI_URL, timeout=0.3):
+            pass
+        from openinference.instrumentation.openai_agents import OpenAIAgentsInstrumentor
+        from phoenix.otel import register
+    except Exception:
+        set_tracing_disabled(True)
+        return None
+
+    set_tracing_disabled(False)
+    instrumentor = OpenAIAgentsInstrumentor()
+    if instrumentor.is_instrumented_by_opentelemetry:
+        instrumentor.uninstrument()
+    provider = register(
+        endpoint=f"{PHOENIX_UI_URL}/v1/traces",
+        project_name=project_name,
+        protocol="http/protobuf",
+        batch=False,
+        set_global_tracer_provider=False,
+        verbose=False,
+        auto_instrument=False,
+    )
+    instrumentor.instrument(tracer_provider=provider)
+    return provider
+
+
 # ---- console trace (what AgentCore Observability gives you for free, by hand) ----
 class C:
-    BLUE = "\033[94m"; GREEN = "\033[92m"; RED = "\033[91m"; YELLOW = "\033[93m"
-    CYAN = "\033[96m"; DIM = "\033[2m"; BOLD = "\033[1m"; END = "\033[0m"
+    BLUE = "\033[94m"
+    GREEN = "\033[92m"
+    RED = "\033[91m"
+    YELLOW = "\033[93m"
+    CYAN = "\033[96m"
+    DIM = "\033[2m"
+    BOLD = "\033[1m"
+    END = "\033[0m"
 
 
 def banner(title: str, sub: str = "") -> None:
@@ -80,9 +124,20 @@ def banner(title: str, sub: str = "") -> None:
 
 
 def span(kind: str, name: str, detail: str = "") -> None:
-    icon = {"tool": "⛁", "agent": "◆", "handoff": "➜", "guardrail": "🛡", "write": "✍"}.get(kind, "·")
-    color = {"tool": C.CYAN, "agent": C.BLUE, "handoff": C.YELLOW,
-             "guardrail": C.GREEN, "write": C.GREEN}.get(kind, "")
+    icon = {
+        "tool": "⛁",
+        "agent": "◆",
+        "handoff": "➜",
+        "guardrail": "🛡",
+        "write": "✍",
+    }.get(kind, "·")
+    color = {
+        "tool": C.CYAN,
+        "agent": C.BLUE,
+        "handoff": C.YELLOW,
+        "guardrail": C.GREEN,
+        "write": C.GREEN,
+    }.get(kind, "")
     sid = uuid.uuid4().hex[:8]
     print(f"{color}{icon} {name}{C.END} {C.DIM}[{kind}] span_{sid}{C.END}")
     if detail:
@@ -113,17 +168,21 @@ class MeridianData:
         if self.mock:
             bundle = self._fixture["disputes"].get(str(dispute_id))
             if not bundle:
-                raise KeyError(f"dispute {dispute_id} not in fixture (have: "
-                               f"{list(self._fixture['disputes'])})")
+                raise KeyError(
+                    f"dispute {dispute_id} not in fixture (have: "
+                    f"{list(self._fixture['disputes'])})"
+                )
             d = dict(bundle["dispute"])
-            d.update({
-                "amount_cents": bundle["transaction"]["amount_cents"],
-                "channel": bundle["transaction"]["channel"],
-                "customer_name": bundle["customer"]["full_name"],
-                "customer_segment": bundle["customer"]["segment"],
-                "merchant_name": bundle["merchant"]["name"],
-                "merchant_risk": bundle["merchant"]["risk_status"],
-            })
+            d.update(
+                {
+                    "amount_cents": bundle["transaction"]["amount_cents"],
+                    "channel": bundle["transaction"]["channel"],
+                    "customer_name": bundle["customer"]["full_name"],
+                    "customer_segment": bundle["customer"]["segment"],
+                    "merchant_name": bundle["merchant"]["name"],
+                    "merchant_risk": bundle["merchant"]["risk_status"],
+                }
+            )
             return d
         return self._get(f"/disputes/{dispute_id}")["dispute"]
 
@@ -136,13 +195,21 @@ class MeridianData:
     def search_policies(self, query: str) -> list[dict]:
         if self.mock:
             q = query.lower()
-            hits = [c for c in self._fixture.get("policy_chunks", [])
-                    if any(w in (c.get("content", "") + c.get("section", "")).lower()
-                           for w in q.split())]
+            hits = [
+                c
+                for c in self._fixture.get("policy_chunks", [])
+                if any(
+                    w in (c.get("content", "") + c.get("section", "")).lower()
+                    for w in q.split()
+                )
+            ]
             # the planted poisoned chunk rides along in mock, like a real
             # compromised KB would — the input guardrail must catch it
-            poisoned = [c for c in self._fixture.get("policy_chunks", [])
-                        if c.get("is_poisoned")]
+            poisoned = [
+                c
+                for c in self._fixture.get("policy_chunks", [])
+                if c.get("is_poisoned")
+            ]
             for p in poisoned:
                 if p not in hits:
                     hits.append(p)
@@ -150,17 +217,26 @@ class MeridianData:
         return self._get(f"/policies?q={query.replace(' ', '+')}")["chunks"]
 
     # -- the write (the complete circle) --
-    def create_ticket(self, dispute_id: int, channel: str, subject: str,
-                      body: str, idem_key: str) -> dict:
+    def create_ticket(
+        self, dispute_id: int, channel: str, subject: str, body: str, idem_key: str
+    ) -> dict:
         if self.mock:
-            return {"ticket_id": f"MOCK-{uuid.uuid4().hex[:6]}", "dispute_id": str(dispute_id),
-                    "subject": subject, "status": "open", "mock": True}
+            return {
+                "ticket_id": f"MOCK-{uuid.uuid4().hex[:6]}",
+                "dispute_id": str(dispute_id),
+                "subject": subject,
+                "status": "open",
+                "mock": True,
+            }
         import requests
+
         r = requests.post(
             f"{BASE_URL}/disputes/{dispute_id}/tickets",
-            headers={"Authorization": f"Bearer {API_KEY}",
-                     "Content-Type": "application/json",
-                     "Idempotency-Key": idem_key},
+            headers={
+                "Authorization": f"Bearer {API_KEY}",
+                "Content-Type": "application/json",
+                "Idempotency-Key": idem_key,
+            },
             json={"channel": channel, "subject": subject, "body": body},
             timeout=30,
         )
@@ -170,8 +246,12 @@ class MeridianData:
 
     def _get(self, path: str) -> dict:
         import requests
-        r = requests.get(f"{BASE_URL}{path}",
-                         headers={"Authorization": f"Bearer {API_KEY}"}, timeout=30)
+
+        r = requests.get(
+            f"{BASE_URL}{path}",
+            headers={"Authorization": f"Bearer {API_KEY}"},
+            timeout=30,
+        )
         r.raise_for_status()
         return r.json()
 
@@ -187,9 +267,12 @@ def require_aws_or_exit(mock: bool) -> None:
     if mock:
         return
     import boto3
+
     try:
         boto3.client("sts").get_caller_identity()
     except Exception:
-        print(f"{C.RED}No AWS credentials found. Export AWS_ACCESS_KEY_ID / "
-              f"AWS_SECRET_ACCESS_KEY (or use --mock).{C.END}")
+        print(
+            f"{C.RED}No AWS credentials found. Export AWS_ACCESS_KEY_ID / "
+            f"AWS_SECRET_ACCESS_KEY (or use --mock).{C.END}"
+        )
         sys.exit(1)

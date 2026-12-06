@@ -30,6 +30,8 @@ set -a; source aws.env; set +a        # what the technical demo does on camera
                                       #  vars WIN over ~/.aws, so unset them to go back)
 python -c "import boto3; print(boto3.client('sts').get_caller_identity()['Arn'])"
 python demo1_primitives.py --mock     # rehearsal — should end "final agent: Evidence"
+# Optional local trace UI (auto-detected on :6006 during live Demo 1 & Demo 2 runs):
+# PHOENIX_HOST=127.0.0.1 python -m phoenix.server.main serve   # open http://127.0.0.1:6006
 curl -s -H "Authorization: Bearer $(grep MERIDIAN_API_KEY .env | cut -d= -f2)" \
   https://ik-fde-casestudy-bank.vercel.app/api/v1/me   # expect your analyst JSON
 cd deploy && ./deploy.sh              # stage the FALLBACK copy (see ops decision below)
