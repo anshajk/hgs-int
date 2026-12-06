@@ -2,37 +2,36 @@
 # End-to-end AWS-only stack for Meridian + AgentCore Runtimes.
 #
 # Commands:
-#   ./aws_stack.sh up       # provision/update EC2 + CloudFront HTTPS + Secrets + 2 AgentCore Runtimes
-#   ./aws_stack.sh status   # show current URLs, ARNs, and health
-#   ./aws_stack.sh verify   # run live smoke checks against CloudFront + both AgentCore Runtimes
-#   ./aws_stack.sh down     # tear down every resource created by `up` (leaves nothing billing)
+#   ./aws_stack.sh bootstrap-iam  # one-time admin bootstrap: create the 3 workload IAM roles + render deployer policy
+#   ./aws_stack.sh up             # provision/update EC2 + CloudFront HTTPS + Secrets + 2 AgentCore Runtimes
+#   ./aws_stack.sh status         # show current URLs, ARNs, and health
+#   ./aws_stack.sh verify         # run live smoke checks against CloudFront + both AgentCore Runtimes
+#   ./aws_stack.sh down           # tear down every resource created by `up` (leaves nothing billing)
 #
-# Uses non-root SSO by default (AWS_PROFILE=meridian-dev) and never touches
-# unrelated resources in the account (such as existing harness runtimes).
+# Uses your configured AWS CLI profile/session (auto-selecting `meridian-dev` if present)
+# and never touches unrelated resources in the account (such as existing harness runtimes).
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 CODEBASE_DIR="$(cd "$HERE/../.." && pwd)"
 STATE_FILE="$HERE/.aws_stack_state.json"
+IAM_TEMPLATE_DIR="$HERE/iam"
 
-export AWS_PROFILE="${AWS_PROFILE:-meridian-dev}"
+if [[ -z "${AWS_PROFILE:-}" && -z "${AWS_ACCESS_KEY_ID:-}" ]]; then
+  if aws configure list-profiles 2>/dev/null | grep -qx 'meridian-dev'; then
+    export AWS_PROFILE="meridian-dev"
+  fi
+fi
 export AWS_REGION="${AWS_REGION:-us-east-1}"
 export AWS_PAGER=""
 
 PROJECT_TAG="meridian-triage-demo"
-ACCOUNT_ID="$(aws sts get-caller-identity --query Account --output text)"
-CALLER_ARN="$(aws sts get-caller-identity --query Arn --output text)"
-if [[ "$CALLER_ARN" == *":root" ]]; then
-  echo "Refusing to run as account root. Set AWS_PROFILE=meridian-dev." >&2
-  exit 1
-fi
-
-S3_BUCKET="meridian-triage-code-${ACCOUNT_ID}-${AWS_REGION}"
 ECR_REPO="meridian-mcp"
 SG_NAME="meridian-console-cf-sg"
+EC2_ROLE_NAME="MeridianConsoleEC2Role"
 EC2_ROLE_PROFILE="MeridianConsoleInstanceProfile"
-TRIAGE_ROLE_ARN="arn:aws:iam::${ACCOUNT_ID}:role/MeridianTriageRuntimeRole"
-MCP_ROLE_ARN="arn:aws:iam::${ACCOUNT_ID}:role/MeridianMcpRuntimeRole"
+TRIAGE_ROLE_NAME="MeridianTriageRuntimeRole"
+MCP_ROLE_NAME="MeridianMcpRuntimeRole"
 TRIAGE_RUNTIME_NAME="meridian_triage_demo"
 MCP_RUNTIME_NAME="meridian_mcp"
 SECRET_A_NAME="meridian/aws-stack/api-key-a"
@@ -41,6 +40,19 @@ SECRET_B_NAME="meridian/aws-stack/api-key-b"
 # Managed CloudFront policies: CachingDisabled + AllViewer
 CF_CACHE_DISABLED_ID="4135ea2d-6df8-44a3-9df3-4b5a84be39ad"
 CF_ALL_VIEWER_ID="216adef6-5c7f-47e4-b989-5492eafa07d3"
+
+init_aws_context() {
+  local allow_root="${1:-false}"
+  ACCOUNT_ID="$(aws sts get-caller-identity --query Account --output text)"
+  CALLER_ARN="$(aws sts get-caller-identity --query Arn --output text)"
+  if [[ "$allow_root" != "true" && "$CALLER_ARN" == *":root" ]]; then
+    echo "Refusing to run stack workload commands as account root. Use a non-root IAM/SSO profile (run '$0 bootstrap-iam' once as admin first)." >&2
+    exit 1
+  fi
+  S3_BUCKET="meridian-triage-code-${ACCOUNT_ID}-${AWS_REGION}"
+  TRIAGE_ROLE_ARN="arn:aws:iam::${ACCOUNT_ID}:role/${TRIAGE_ROLE_NAME}"
+  MCP_ROLE_ARN="arn:aws:iam::${ACCOUNT_ID}:role/${MCP_ROLE_NAME}"
+}
 
 log() { echo -e "\n\033[1;34m==> $*\033[0m"; }
 
@@ -103,10 +115,143 @@ wait_runtime_ready() {
   return 1
 }
 
+cmd_bootstrap_iam() {
+  init_aws_context true
+  log "Bootstrapping least-privilege Meridian IAM roles in account $ACCOUNT_ID ($AWS_REGION)"
+
+  local tmp_iam
+  tmp_iam="$(mktemp -d)"
+  trap 'rm -rf "$tmp_iam"' RETURN
+
+  for tpl in "$IAM_TEMPLATE_DIR"/*.json; do
+    [[ "$(basename "$tpl")" == *.local.json ]] && continue
+    sed -e "s/__ACCOUNT_ID__/${ACCOUNT_ID}/g" \
+        -e "s/__REGION__/${AWS_REGION}/g" \
+        "$tpl" > "$tmp_iam/$(basename "$tpl")"
+  done
+
+  # 1. EC2 role + instance profile (SSM + S3 code bundle read)
+  if ! aws iam get-role --role-name "$EC2_ROLE_NAME" >/dev/null 2>&1; then
+    aws iam create-role --role-name "$EC2_ROLE_NAME" \
+      --description "SSM and code-bundle read role for Meridian EC2 demo console" \
+      --assume-role-policy-document "file://$tmp_iam/ec2-trust-policy.json" \
+      --tags Key=Project,Value="$PROJECT_TAG" >/dev/null
+  else
+    aws iam update-assume-role-policy --role-name "$EC2_ROLE_NAME" \
+      --policy-document "file://$tmp_iam/ec2-trust-policy.json"
+  fi
+  aws iam attach-role-policy --role-name "$EC2_ROLE_NAME" \
+    --policy-arn arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore
+  aws iam put-role-policy --role-name "$EC2_ROLE_NAME" \
+    --policy-name MeridianConsoleArtifactRead \
+    --policy-document "file://$tmp_iam/ec2-execution-policy.json"
+
+  if ! aws iam get-instance-profile --instance-profile-name "$EC2_ROLE_PROFILE" >/dev/null 2>&1; then
+    aws iam create-instance-profile --instance-profile-name "$EC2_ROLE_PROFILE" \
+      --tags Key=Project,Value="$PROJECT_TAG" >/dev/null
+  fi
+  if ! aws iam get-instance-profile --instance-profile-name "$EC2_ROLE_PROFILE" \
+      --query "InstanceProfile.Roles[?RoleName=='${EC2_ROLE_NAME}'] | length(@)" --output text | grep -qx '1'; then
+    aws iam add-role-to-instance-profile \
+      --instance-profile-name "$EC2_ROLE_PROFILE" \
+      --role-name "$EC2_ROLE_NAME"
+  fi
+  echo "  ✓ EC2 role & instance profile ready ($EC2_ROLE_NAME / $EC2_ROLE_PROFILE)"
+
+  # 2. Triage AgentCore Runtime role
+  if ! aws iam get-role --role-name "$TRIAGE_ROLE_NAME" >/dev/null 2>&1; then
+    aws iam create-role --role-name "$TRIAGE_ROLE_NAME" \
+      --description "Execution role for Meridian Triage AgentCore Runtime demo" \
+      --assume-role-policy-document "file://$tmp_iam/agentcore-trust-policy.json" \
+      --tags Key=Project,Value="$PROJECT_TAG" >/dev/null
+  else
+    aws iam update-assume-role-policy --role-name "$TRIAGE_ROLE_NAME" \
+      --policy-document "file://$tmp_iam/agentcore-trust-policy.json"
+  fi
+  aws iam put-role-policy --role-name "$TRIAGE_ROLE_NAME" \
+    --policy-name MeridianTriageExecution \
+    --policy-document "file://$tmp_iam/triage-execution-policy.json"
+  echo "  ✓ Triage Runtime execution role ready ($TRIAGE_ROLE_ARN)"
+
+  # 3. FastMCP AgentCore Runtime role
+  if ! aws iam get-role --role-name "$MCP_ROLE_NAME" >/dev/null 2>&1; then
+    aws iam create-role --role-name "$MCP_ROLE_NAME" \
+      --description "Execution role for Meridian FastMCP AgentCore Runtime demo" \
+      --assume-role-policy-document "file://$tmp_iam/agentcore-trust-policy.json" \
+      --tags Key=Project,Value="$PROJECT_TAG" >/dev/null
+  else
+    aws iam update-assume-role-policy --role-name "$MCP_ROLE_NAME" \
+      --policy-document "file://$tmp_iam/agentcore-trust-policy.json"
+  fi
+  aws iam put-role-policy --role-name "$MCP_ROLE_NAME" \
+    --policy-name MeridianMcpExecution \
+    --policy-document "file://$tmp_iam/mcp-execution-policy.json"
+  echo "  ✓ FastMCP Runtime execution role ready ($MCP_ROLE_ARN)"
+
+  # 4. Render deployer policy locally (gitignored) + optionally attach to SSO Permission Set or IAM Role
+  cp "$tmp_iam/deployer-policy.json" "$IAM_TEMPLATE_DIR/deployer.local.json"
+  chmod 600 "$IAM_TEMPLATE_DIR/deployer.local.json"
+  echo "  ✓ Rendered deployer policy -> $IAM_TEMPLATE_DIR/deployer.local.json"
+
+  if [[ -n "${DEPLOYER_IAM_ROLE:-}" ]]; then
+    aws iam put-role-policy --role-name "$DEPLOYER_IAM_ROLE" \
+      --policy-name MeridianStackDeployer \
+      --policy-document "file://$IAM_TEMPLATE_DIR/deployer.local.json"
+    echo "  ✓ Attached inline deployer policy to IAM role: $DEPLOYER_IAM_ROLE"
+  fi
+
+  if [[ -n "${SSO_PERMISSION_SET_NAME:-}" ]]; then
+    local sso_region="${SSO_REGION:-$AWS_REGION}" inst_arn ps_arn req_id status
+    inst_arn="$(aws sso-admin list-instances --region "$sso_region" --query 'Instances[0].InstanceArn' --output text)"
+    ps_arn="$(python3 - "$sso_region" "$inst_arn" "$SSO_PERMISSION_SET_NAME" <<'PY'
+import json, subprocess, sys
+region, inst, target_name = sys.argv[1:4]
+arns = json.loads(subprocess.check_output(["aws", "sso-admin", "list-permission-sets", "--region", region, "--instance-arn", inst, "--output", "json"]))["PermissionSets"]
+for arn in arns:
+    name = subprocess.check_output(["aws", "sso-admin", "describe-permission-set", "--region", region, "--instance-arn", inst, "--permission-set-arn", arn, "--query", "PermissionSet.Name", "--output", "text"], text=True).strip()
+    if name == target_name:
+        print(arn)
+        break
+PY
+)"
+    if [[ -z "$ps_arn" ]]; then
+      echo "!! SSO permission set '$SSO_PERMISSION_SET_NAME' not found in $inst_arn" >&2
+      return 1
+    fi
+    aws sso-admin put-inline-policy-to-permission-set --region "$sso_region" \
+      --instance-arn "$inst_arn" \
+      --permission-set-arn "$ps_arn" \
+      --inline-policy "file://$IAM_TEMPLATE_DIR/deployer.local.json"
+    req_id="$(aws sso-admin provision-permission-set --region "$sso_region" \
+      --instance-arn "$inst_arn" \
+      --permission-set-arn "$ps_arn" \
+      --target-type AWS_ACCOUNT --target-id "$ACCOUNT_ID" \
+      --query 'PermissionSetProvisioningStatus.RequestId' --output text)"
+    for _ in $(seq 1 15); do
+      status="$(aws sso-admin describe-permission-set-provisioning-status --region "$sso_region" \
+        --instance-arn "$inst_arn" \
+        --provision-permission-set-request-id "$req_id" \
+        --query 'PermissionSetProvisioningStatus.Status' --output text)"
+      [[ "$status" == "SUCCEEDED" ]] && break
+      sleep 2
+    done
+    echo "  ✓ Provisioned deployer policy to SSO Permission Set '$SSO_PERMISSION_SET_NAME' (status=$status)"
+  else
+    echo "  → Attach $IAM_TEMPLATE_DIR/deployer.local.json to your non-root deployer role/SSO permission set"
+    echo "    (or re-run with SSO_PERMISSION_SET_NAME=YourPermissionSet or DEPLOYER_IAM_ROLE=YourRoleName)."
+  fi
+}
+
 cmd_up() {
+  init_aws_context false
   log "1/7 Ensuring private S3 staging bucket ($S3_BUCKET) + uploading clean codebase archive"
   if ! aws s3api head-bucket --bucket "$S3_BUCKET" >/dev/null 2>&1; then
-    aws s3api create-bucket --bucket "$S3_BUCKET" --region "$AWS_REGION" >/dev/null
+    if [[ "$AWS_REGION" == "us-east-1" ]]; then
+      aws s3api create-bucket --bucket "$S3_BUCKET" --region "$AWS_REGION" >/dev/null
+    else
+      aws s3api create-bucket --bucket "$S3_BUCKET" --region "$AWS_REGION" \
+        --create-bucket-configuration "LocationConstraint=${AWS_REGION}" >/dev/null
+    fi
   fi
   aws s3api put-public-access-block --bucket "$S3_BUCKET" \
     --public-access-block-configuration BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
@@ -145,7 +290,11 @@ cmd_up() {
   fi
 
   log "2/7 Provisioning CloudFront-restricted Security Group + t4g.small EC2 instance (SSM, zero SSH)"
-  VPC_ID="$(aws ec2 describe-vpcs --region "$AWS_REGION" --filters Name=is-default,Values=true --query 'Vpcs[0].VpcId' --output text)"
+  VPC_ID="${MERIDIAN_VPC_ID:-$(aws ec2 describe-vpcs --region "$AWS_REGION" --filters Name=is-default,Values=true --query 'Vpcs[0].VpcId' --output text)}"
+  if [[ -z "$VPC_ID" || "$VPC_ID" == "None" ]]; then
+    echo "!! No Default VPC found in $AWS_REGION. Set MERIDIAN_VPC_ID=<vpc-id> and MERIDIAN_SUBNET_ID=<public-subnet-id>." >&2
+    exit 1
+  fi
   CF_PL_ID="$(aws ec2 describe-managed-prefix-lists --region "$AWS_REGION" \
     --filters Name=prefix-list-name,Values=com.amazonaws.global.cloudfront.origin-facing \
     --query 'PrefixLists[0].PrefixListId' --output text)"
@@ -178,9 +327,18 @@ cmd_up() {
     AMI_ID="$(aws ssm get-parameters --region "$AWS_REGION" \
       --names /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64 \
       --query 'Parameters[0].Value' --output text)"
-    SUBNET_ID="$(aws ec2 describe-subnets --region "$AWS_REGION" \
-      --filters "Name=vpc-id,Values=$VPC_ID" "Name=availability-zone,Values=${AWS_REGION}a" \
-      --query 'Subnets[0].SubnetId' --output text)"
+    SUBNET_ID="${MERIDIAN_SUBNET_ID:-$(aws ec2 describe-subnets --region "$AWS_REGION" \
+      --filters "Name=vpc-id,Values=$VPC_ID" \
+      --query 'Subnets[?MapPublicIpOnLaunch==`true`] | [0].SubnetId' --output text)}"
+    if [[ -z "$SUBNET_ID" || "$SUBNET_ID" == "None" ]]; then
+      SUBNET_ID="$(aws ec2 describe-subnets --region "$AWS_REGION" \
+        --filters "Name=vpc-id,Values=$VPC_ID" \
+        --query 'Subnets[0].SubnetId' --output text)"
+    fi
+    if [[ -z "$SUBNET_ID" || "$SUBNET_ID" == "None" ]]; then
+      echo "!! No subnet found in VPC $VPC_ID. Set MERIDIAN_SUBNET_ID=<public-subnet-id>." >&2
+      exit 1
+    fi
 
     cat > "$TMP_WORK/userdata.sh" <<USERDATA
 #!/bin/bash
@@ -195,6 +353,7 @@ USERDATA
       --image-id "$AMI_ID" \
       --instance-type t4g.small \
       --subnet-id "$SUBNET_ID" \
+      --associate-public-ip-address \
       --security-group-ids "$SG_ID" \
       --iam-instance-profile "Name=$EC2_ROLE_PROFILE" \
       --metadata-options "HttpTokens=required,HttpEndpoint=enabled" \
@@ -517,6 +676,7 @@ EOF
 }
 
 cmd_verify() {
+  init_aws_context false
   local api_url console_url mcp_arn triage_arn
   api_url="$(state_get api_base_url)"
   console_url="$(state_get console_url)"
@@ -534,14 +694,14 @@ cmd_verify() {
   log "Invoking FastMCP AgentCore Runtime ($mcp_arn)"
   (
     cd "$CODEBASE_DIR/labs/integrate/fastmcp_intro"
-    AGENT_RUNTIME_ARN="$mcp_arn" AWS_REGION="$AWS_REGION" AWS_PROFILE="$AWS_PROFILE" \
+    AGENT_RUNTIME_ARN="$mcp_arn" AWS_REGION="$AWS_REGION" \
       uv run --offline python runtime_client.py
   )
 
   log "Invoking Triage Agent AgentCore Runtime ($triage_arn) on dispute 29"
   (
     cd "$CODEBASE_DIR/labs/integrate/fastmcp_intro"
-    TRIAGE_ARN="$triage_arn" AWS_REGION="$AWS_REGION" AWS_PROFILE="$AWS_PROFILE" \
+    TRIAGE_ARN="$triage_arn" AWS_REGION="$AWS_REGION" \
       uv run --offline python - <<'PY'
 import json, os, uuid
 import boto3
@@ -566,6 +726,7 @@ PY
 }
 
 cmd_down() {
+  init_aws_context false
   log "Tearing down Meridian AWS stack (preserving pre-existing account resources)"
 
   # 1. Kick off all slow async teardowns in parallel: Runtimes + CloudFront disable + EC2 terminate
@@ -664,12 +825,13 @@ PY
 }
 
 case "${1:-status}" in
-  up)     cmd_up ;;
-  status) cmd_status ;;
-  verify) cmd_verify ;;
-  down)   cmd_down ;;
+  bootstrap-iam) cmd_bootstrap_iam ;;
+  up)            cmd_up ;;
+  status)        cmd_status ;;
+  verify)        cmd_verify ;;
+  down)          cmd_down ;;
   *)
-    echo "Usage: $0 {up|status|verify|down}" >&2
+    echo "Usage: $0 {bootstrap-iam|up|status|verify|down}" >&2
     exit 2
     ;;
 esac

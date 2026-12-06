@@ -1,0 +1,170 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "CreateRuntimesInTargetRegion",
+      "Effect": "Allow",
+      "Action": [
+        "bedrock-agentcore:CreateAgentRuntime",
+        "bedrock-agentcore:CreateAgentRuntimeEndpoint",
+        "bedrock-agentcore:CreateWorkloadIdentity",
+        "bedrock-agentcore:TagResource"
+      ],
+      "Resource": "*",
+      "Condition": {"StringEquals": {"aws:RequestedRegion": "__REGION__"}}
+    },
+    {
+      "Sid": "ManageAndInvokeOnlyDemoRuntimes",
+      "Effect": "Allow",
+      "Action": [
+        "bedrock-agentcore:GetAgentRuntime",
+        "bedrock-agentcore:UpdateAgentRuntime",
+        "bedrock-agentcore:DeleteAgentRuntime",
+        "bedrock-agentcore:ListAgentRuntimeVersions",
+        "bedrock-agentcore:ListAgentRuntimeEndpoints",
+        "bedrock-agentcore:CreateAgentRuntimeEndpoint",
+        "bedrock-agentcore:GetAgentRuntimeEndpoint",
+        "bedrock-agentcore:UpdateAgentRuntimeEndpoint",
+        "bedrock-agentcore:DeleteAgentRuntimeEndpoint",
+        "bedrock-agentcore:DeleteWorkloadIdentity",
+        "bedrock-agentcore:TagResource",
+        "bedrock-agentcore:InvokeAgentRuntime",
+        "bedrock-agentcore:StopRuntimeSession"
+      ],
+      "Resource": [
+        "arn:aws:bedrock-agentcore:__REGION__:__ACCOUNT_ID__:runtime/meridian_triage_demo-*",
+        "arn:aws:bedrock-agentcore:__REGION__:__ACCOUNT_ID__:runtime/meridian_mcp-*",
+        "arn:aws:bedrock-agentcore:__REGION__:__ACCOUNT_ID__:workload-identity-directory/default",
+        "arn:aws:bedrock-agentcore:__REGION__:__ACCOUNT_ID__:workload-identity-directory/default/workload-identity/meridian_triage_demo-*",
+        "arn:aws:bedrock-agentcore:__REGION__:__ACCOUNT_ID__:workload-identity-directory/default/workload-identity/meridian_mcp-*"
+      ]
+    },
+    {
+      "Sid": "PassOnlyAgentCoreExecutionRoles",
+      "Effect": "Allow",
+      "Action": "iam:PassRole",
+      "Resource": [
+        "arn:aws:iam::__ACCOUNT_ID__:role/MeridianTriageRuntimeRole",
+        "arn:aws:iam::__ACCOUNT_ID__:role/MeridianMcpRuntimeRole"
+      ],
+      "Condition": {"StringEquals": {"iam:PassedToService": "bedrock-agentcore.amazonaws.com"}}
+    },
+    {
+      "Sid": "PassOnlyConsoleEC2Role",
+      "Effect": "Allow",
+      "Action": "iam:PassRole",
+      "Resource": "arn:aws:iam::__ACCOUNT_ID__:role/MeridianConsoleEC2Role",
+      "Condition": {"StringEquals": {"iam:PassedToService": "ec2.amazonaws.com"}}
+    },
+    {
+      "Sid": "ManageDedicatedArtifactBucket",
+      "Effect": "Allow",
+      "Action": [
+        "s3:CreateBucket", "s3:DeleteBucket", "s3:GetBucketLocation",
+        "s3:ListBucket", "s3:ListBucketVersions", "s3:PutBucketPublicAccessBlock",
+        "s3:PutEncryptionConfiguration", "s3:PutBucketOwnershipControls", "s3:PutBucketTagging"
+      ],
+      "Resource": "arn:aws:s3:::meridian-triage-code-__ACCOUNT_ID__-__REGION__"
+    },
+    {
+      "Sid": "ManageDedicatedArtifactObjects",
+      "Effect": "Allow",
+      "Action": [
+        "s3:PutObject", "s3:GetObject", "s3:DeleteObject", "s3:DeleteObjectVersion",
+        "s3:AbortMultipartUpload", "s3:ListMultipartUploadParts"
+      ],
+      "Resource": "arn:aws:s3:::meridian-triage-code-__ACCOUNT_ID__-__REGION__/*"
+    },
+    {
+      "Sid": "ManageMcpEcrRepo",
+      "Effect": "Allow",
+      "Action": [
+        "ecr:CreateRepository", "ecr:DescribeRepositories", "ecr:PutImageScanningConfiguration",
+        "ecr:BatchCheckLayerAvailability", "ecr:InitiateLayerUpload", "ecr:UploadLayerPart",
+        "ecr:CompleteLayerUpload", "ecr:PutImage", "ecr:BatchGetImage",
+        "ecr:GetDownloadUrlForLayer", "ecr:BatchDeleteImage", "ecr:DeleteRepository", "ecr:TagResource"
+      ],
+      "Resource": "arn:aws:ecr:__REGION__:__ACCOUNT_ID__:repository/meridian-mcp"
+    },
+    {
+      "Sid": "ReadOnlyDiscoveryAndEcrLogin",
+      "Effect": "Allow",
+      "Action": [
+        "bedrock-agentcore:ListAgentRuntimes",
+        "ecr:GetAuthorizationToken",
+        "ec2:DescribeVpcs",
+        "ec2:DescribeSubnets",
+        "ec2:DescribeSecurityGroups",
+        "ec2:DescribeManagedPrefixLists",
+        "ec2:DescribeInstances",
+        "ssm:GetParameters",
+        "ssm:DescribeInstanceInformation",
+        "ssm:GetCommandInvocation",
+        "ssm:ListCommandInvocations",
+        "cloudfront:CreateDistribution"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "ManageCloudFrontDistributions",
+      "Effect": "Allow",
+      "Action": [
+        "cloudfront:GetDistribution", "cloudfront:GetDistributionConfig",
+        "cloudfront:UpdateDistribution", "cloudfront:DeleteDistribution",
+        "cloudfront:TagResource", "cloudfront:CreateInvalidation"
+      ],
+      "Resource": "arn:aws:cloudfront::__ACCOUNT_ID__:distribution/*"
+    },
+    {
+      "Sid": "ManageDemoSecretsOnly",
+      "Effect": "Allow",
+      "Action": [
+        "secretsmanager:CreateSecret", "secretsmanager:PutSecretValue",
+        "secretsmanager:UpdateSecret", "secretsmanager:DeleteSecret",
+        "secretsmanager:RestoreSecret", "secretsmanager:DescribeSecret",
+        "secretsmanager:GetSecretValue", "secretsmanager:TagResource"
+      ],
+      "Resource": "arn:aws:secretsmanager:__REGION__:__ACCOUNT_ID__:secret:meridian/aws-stack/*"
+    },
+    {
+      "Sid": "LaunchAndNetworkDemoEC2InTargetRegion",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:CreateSecurityGroup", "ec2:AuthorizeSecurityGroupIngress",
+        "ec2:RevokeSecurityGroupIngress", "ec2:DeleteSecurityGroup",
+        "ec2:CreateTags", "ec2:RunInstances"
+      ],
+      "Resource": "*",
+      "Condition": {"StringEquals": {"aws:RequestedRegion": "__REGION__"}}
+    },
+    {
+      "Sid": "ControlOnlyTaggedDemoEC2",
+      "Effect": "Allow",
+      "Action": ["ec2:TerminateInstances", "ec2:StopInstances", "ec2:StartInstances"],
+      "Resource": "arn:aws:ec2:__REGION__:__ACCOUNT_ID__:instance/*",
+      "Condition": {"StringEquals": {"aws:ResourceTag/Project": "meridian-triage-demo"}}
+    },
+    {
+      "Sid": "SsmCommandsOnDemoEC2",
+      "Effect": "Allow",
+      "Action": ["ssm:SendCommand", "ssm:StartSession"],
+      "Resource": [
+        "arn:aws:ssm:__REGION__::document/AWS-RunShellScript",
+        "arn:aws:ssm:__REGION__::document/SSM-SessionManagerRunShell",
+        "arn:aws:ec2:__REGION__:__ACCOUNT_ID__:instance/*"
+      ]
+    },
+    {
+      "Sid": "ManageDemoLogGroups",
+      "Effect": "Allow",
+      "Action": [
+        "logs:PutRetentionPolicy", "logs:DeleteLogGroup",
+        "logs:DescribeLogStreams", "logs:GetLogEvents", "logs:FilterLogEvents"
+      ],
+      "Resource": [
+        "arn:aws:logs:__REGION__:__ACCOUNT_ID__:log-group:/aws/bedrock-agentcore/runtimes/meridian_triage_demo-*",
+        "arn:aws:logs:__REGION__:__ACCOUNT_ID__:log-group:/aws/bedrock-agentcore/runtimes/meridian_mcp-*"
+      ]
+    }
+  ]
+}

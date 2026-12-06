@@ -30,6 +30,7 @@ aws.env
 .last-url
 .last-token
 deploy/ec2/.aws_stack_state.json
+deploy/ec2/iam/*.local.json
 
 # OS
 .DS_Store

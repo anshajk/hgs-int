@@ -1,6 +1,38 @@
 # Hardened AWS-Only Stack: Meridian (EC2 + CloudFront HTTPS) + AgentCore Runtimes
 
-Self-contained AWS deployment that keeps **Meridian Ops Console + Postgres**, the **Triage Agent**, and the **FastMCP server** inside your AWS account under your non-root `meridian-dev` SSO profile.
+Self-contained AWS deployment that keeps **Meridian Ops Console + Postgres**, the **Triage Agent**, and the **FastMCP server** inside any AWS account under a non-root IAM/SSO profile.
+
+## Step 0 — One-time IAM Bootstrap (Required once per AWS account)
+
+Because `aws_stack.sh up` runs as a least-privilege deployer without `iam:CreateRole`, an account administrator runs `bootstrap-iam` **once** to create the three workload roles (`MeridianConsoleEC2Role`, `MeridianTriageRuntimeRole`, `MeridianMcpRuntimeRole` from [`iam/`](./iam/)) and attach the scoped deployer policy:
+
+```bash
+export AWS_REGION=us-east-1
+
+# Option A: IAM Identity Center (SSO) — creates workload roles + provisions inline policy to your Permission Set
+AWS_PROFILE=your-admin-profile SSO_PERMISSION_SET_NAME=MeridianDeveloper \
+  ./codebase/deploy/ec2/aws_stack.sh bootstrap-iam
+
+# Option B: Existing IAM Role — creates workload roles + attaches inline deployer policy
+AWS_PROFILE=your-admin-profile DEPLOYER_IAM_ROLE=YourDeployerRoleName \
+  ./codebase/deploy/ec2/aws_stack.sh bootstrap-iam
+```
+
+*(If neither `SSO_PERMISSION_SET_NAME` nor `DEPLOYER_IAM_ROLE` is set, `bootstrap-iam` still creates the three workload roles and writes the rendered account-specific policy to `codebase/deploy/ec2/iam/deployer.local.json` so an admin can attach it manually.)*
+
+### Bedrock Model Note on New AWS Accounts
+By default, `meridian_triage_demo` calls `us.anthropic.claude-haiku-4-5-20251001-v1:0` (which requires submitting the one-time Anthropic use-case form + a valid AWS Marketplace payment method). To run without Anthropic Marketplace onboarding, pass a first-party Amazon model:
+
+```bash
+MODEL_ID=us.amazon.nova-2-lite-v1:0 ./codebase/deploy/ec2/aws_stack.sh up
+```
+
+### Custom VPC Override (Accounts Without a Default VPC)
+If your AWS account removed its Default VPC, pass an internet-routable VPC + public subnet:
+
+```bash
+MERIDIAN_VPC_ID=vpc-... MERIDIAN_SUBNET_ID=subnet-... ./codebase/deploy/ec2/aws_stack.sh up
+```
 
 ## What `aws_stack.sh up` provisions
 
