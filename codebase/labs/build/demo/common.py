@@ -214,7 +214,18 @@ class MeridianData:
                 if p not in hits:
                     hits.append(p)
             return hits[:10]
-        return self._get(f"/policies?q={query.replace(' ', '+')}")["chunks"]
+        from urllib.parse import quote_plus
+
+        chunks = self._get(f"/policies?q={quote_plus(query)}")["chunks"]
+        if chunks:
+            return chunks
+        # Live /api/v1/policies?q=... uses substring ILIKE, so multi-word queries
+        # fall back to individual terms deduplicated by chunk_id.
+        seen: dict[str, dict] = {}
+        for term in [w for w in query.split() if len(w) >= 4]:
+            for c in self._get(f"/policies?q={quote_plus(term)}")["chunks"]:
+                seen.setdefault(str(c["chunk_id"]), c)
+        return list(seen.values())[:10]
 
     # -- the write (the complete circle) --
     def create_ticket(
@@ -257,10 +268,46 @@ class MeridianData:
 
 
 def parse_args(argv: list[str]) -> dict:
-    args = {"mock": "--mock" in argv, "dispute": 29}
+    args = {"mock": "--mock" in argv, "tripwire": "--tripwire" in argv, "dispute": 29}
     if "--dispute" in argv:
         args["dispute"] = int(argv[argv.index("--dispute") + 1])
     return args
+
+
+async def stream_agent_run(
+    entry_agent,
+    prompt: str,
+    *,
+    handoff_detail=None,
+    announce_turns: bool = False,
+    max_turns: int = 20,
+):
+    """Run an Agents SDK workflow in streaming mode and print readable console spans."""
+    from agents import ItemHelpers, Runner
+
+    result = Runner.run_streamed(entry_agent, prompt, max_turns=max_turns)
+    current = entry_agent.name
+    async for ev in result.stream_events():
+        if ev.type == "agent_updated_stream_event":
+            if ev.new_agent.name != current:
+                detail = (
+                    handoff_detail(ev.new_agent.name)
+                    if callable(handoff_detail)
+                    else (handoff_detail or "")
+                )
+                span("handoff", f"{current} ➜ {ev.new_agent.name}", detail)
+                current = ev.new_agent.name
+            if announce_turns:
+                span("agent", f"{ev.new_agent.name} takes the turn")
+        elif ev.type == "run_item_stream_event" and ev.item.type == "message_output_item":
+            text = ItemHelpers.text_message_output(ev.item).strip()
+            if text:
+                label = f"{current} says" if announce_turns else current
+                print(f"{C.DIM}    ┌─ {label} ─────────────{C.END}")
+                for ln in text.splitlines():
+                    print(f"    {ln}")
+                print(f"{C.DIM}    └──────────────────────{C.END}")
+    return result
 
 
 def require_aws_or_exit(mock: bool) -> None:

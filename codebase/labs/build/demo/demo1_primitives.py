@@ -21,7 +21,7 @@ import sys
 
 from common import (C, MODEL_FAST, PHOENIX_UI_URL, MeridianData, banner,
                     configure_litellm, configure_tracing, okline, parse_args,
-                    require_aws_or_exit, span)
+                    require_aws_or_exit, span, stream_agent_run)
 
 ARGS = parse_args(sys.argv[1:])
 DATA = MeridianData(mock=ARGS["mock"])
@@ -44,7 +44,7 @@ async def live() -> None:
     # Imports live inside so --mock never needs the SDK installed.
     configure_litellm()
     tracer_provider = configure_tracing("meridian-demo")
-    from agents import Agent, Runner, function_tool, trace
+    from agents import Agent, function_tool, trace
     from agents.extensions.models.litellm_model import LitellmModel
 
     load_dispute = function_tool(_load_dispute_impl)
@@ -70,22 +70,12 @@ async def live() -> None:
     )
 
     with trace(f"Demo 1 — Primitives (dispute {ARGS['dispute']})"):
-        result = Runner.run_streamed(triage, f"Triage dispute {ARGS['dispute']}.")
-        current = "Triage"
-        async for ev in result.stream_events():
-            if ev.type == "agent_updated_stream_event":
-                if ev.new_agent.name != current:
-                    span("handoff", f"{current} ➜ {ev.new_agent.name}",
-                         "control transferred — the SDK handoff primitive")
-                    current = ev.new_agent.name
-                span("agent", f"{ev.new_agent.name} takes the turn")
-            elif ev.type == "run_item_stream_event" and ev.item.type == "message_output_item":
-                from agents import ItemHelpers
-                text = ItemHelpers.text_message_output(ev.item)
-                print(f"{C.DIM}    ┌─ {current} says ─────────────{C.END}")
-                for ln in text.strip().splitlines():
-                    print(f"    {ln}")
-                print(f"{C.DIM}    └──────────────────────────────{C.END}")
+        result = await stream_agent_run(
+            triage,
+            f"Triage dispute {ARGS['dispute']}.",
+            handoff_detail="control transferred — the SDK handoff primitive",
+            announce_turns=True,
+        )
     okline(f"final agent: {result.last_agent.name}")
     okline("every step above = one SDK primitive doing its one job")
     if tracer_provider is not None:
