@@ -5,7 +5,7 @@ This is the build centerpiece. The class already saw the problem (discovery: the
 dispute queue bleeding SLA breaches) and priced the fix (the SoW). Today the
 agent actually works a dispute END TO END and the result LANDS IN THE PRODUCT:
 
-    Triage (Haiku 4.5)  →  Evidence (Haiku 4.5)  →  Policy (Sonnet 4.5)
+    Triage (Haiku 4.5)  →  Evidence (Haiku 4.5)  →  Policy (Sonnet 4.6)
         │ classify Type A/B          │ read the live Meridian API      │ RAG + Reg E
         │ Reg E clock                │ evidence + customer             │ two guardrails
         └────────────────────────────┴─────────────┬───────────────────┘
@@ -18,7 +18,7 @@ ticket on the dispute — open the Ops Console and it is THERE. Problem seen,
 problem solved, in the core product. That is the circle an FDE gets paid for.
 
 Model routing (cost engineering, live): the cheap model (Haiku 4.5) does the
-high-volume steps; the expensive model (Sonnet 4.5) only touches the step where
+high-volume steps; the expensive model (Sonnet 4.6) only touches the step where
 money moves (the Reg E policy call).
 
 Two guardrails (the controls we promised procurement in the SoW):

@@ -42,7 +42,7 @@ MODEL_FAST = os.environ.get(
     "MODEL_FAST", "bedrock/converse/us.anthropic.claude-haiku-4-5-20251001-v1:0"
 )
 MODEL_SMART = os.environ.get(
-    "MODEL_SMART", "bedrock/converse/us.anthropic.claude-sonnet-4-5-20250929-v1:0"
+    "MODEL_SMART", "bedrock/converse/us.anthropic.claude-sonnet-4-6"
 )
 PHOENIX_UI_URL = os.environ.get("PHOENIX_UI_URL", "http://127.0.0.1:6006").rstrip("/")
 os.environ.setdefault(

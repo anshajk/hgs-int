@@ -28,9 +28,13 @@ def load_common(monkeypatch, env: dict[str, str]):
 
 
 def test_clean_clone_defaults_to_claude_haiku_and_sonnet(monkeypatch):
+    import litellm
+
     mod = load_common(monkeypatch, {})
     assert mod.MODEL_FAST == "bedrock/converse/us.anthropic.claude-haiku-4-5-20251001-v1:0"
-    assert mod.MODEL_SMART == "bedrock/converse/us.anthropic.claude-sonnet-4-5-20250929-v1:0"
+    assert mod.MODEL_SMART == "bedrock/converse/us.anthropic.claude-sonnet-4-6"
+    mod.configure_litellm()
+    assert litellm.supports_function_calling(model=mod.MODEL_SMART) is True
 
 
 def test_configure_litellm_enables_tool_calling_for_ergo_override(monkeypatch):

@@ -59,7 +59,7 @@ aws sso login --profile "$AWS_PROFILE"
 export SSL_CERT_FILE="$(python -m certifi)"   # avoids macOS Python CA errors
 ```
 
-> **Model tip:** Repo defaults use `us.anthropic.claude-haiku-4-5-20251001-v1:0` (`MODEL_FAST`) and `us.anthropic.claude-sonnet-4-5-20250929-v1:0` (`MODEL_SMART`). If your AWS account hasn't completed Anthropic Marketplace onboarding yet, add `MODEL_FAST=bedrock/converse/us.amazon.nova-2-lite-v1:0` and `MODEL_SMART=bedrock/converse/us.amazon.nova-pro-v1:0` to `codebase/labs/build/demo/.env`.
+> **Model tip:** Repo defaults use `us.anthropic.claude-haiku-4-5-20251001-v1:0` (`MODEL_FAST`) and `us.anthropic.claude-sonnet-4-6` (`MODEL_SMART`). If your AWS account hasn't completed Anthropic Marketplace onboarding yet, add `MODEL_FAST=bedrock/converse/us.amazon.nova-2-lite-v1:0` and `MODEL_SMART=bedrock/converse/us.amazon.nova-pro-v1:0` to `codebase/labs/build/demo/.env`.
 
 ### 2. Run Demo 1 & Demo 2 Live
 

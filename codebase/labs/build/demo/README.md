@@ -42,7 +42,7 @@ T-30 is the fallback if the live deploy wobbles.** (`deploy.sh` re-run updates
 the same function, so the live run at 3:00 is safe on top of the fallback.)
 
 Facts to know cold:
-- **Models:** Haiku 4.5 (`MODEL_FAST`) for Triage/Evidence, Sonnet 4.5
+- **Models:** Haiku 4.5 (`MODEL_FAST`) for Triage/Evidence, Sonnet 4.6
   (`MODEL_SMART`) for Policy — the routing story. Model choice is a one-line
   `.env` switch (`MODEL_SMART`) — use whichever models your environment enables.
 - **Stream by default:** use `ConverseStream` / `run_streamed` — robust across restrictive
