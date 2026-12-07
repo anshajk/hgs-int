@@ -5,7 +5,7 @@
       "Sid": "ReadConsoleCodeBundle",
       "Effect": "Allow",
       "Action": ["s3:GetObject", "s3:GetObjectVersion"],
-      "Resource": "arn:aws:s3:::meridian-triage-code-__ACCOUNT_ID__-__REGION__/meridian-console/*"
+      "Resource": "arn:aws:s3:::meridian-*-__ACCOUNT_ID__-__REGION__/*"
     }
   ]
 }

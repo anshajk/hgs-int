@@ -14,7 +14,8 @@ Today moves a Regulation E payment-dispute agent from **primitives on your lapto
 
 1. **[1 · Local Meridian Setup](01-Local-Meridian-Setup)** — Boot Postgres, load the deterministic seed, mint scoped API keys, and start the Ops Console on `:3100`.
 2. **[2 · Local Demos 1 & 2](02-Local-Agent-Demos-1-and-2)** — Run **Demo 1** (Agent · Tool · Handoff · Streaming) and **Demo 2** (`Triage → Evidence → Policy` + Guardrails + Ticket Write-Back), first with `--mock` and then live against AWS Bedrock.
-3. **[3 · Deploy Everything on AWS](03-Full-AWS-Deployment)** — Stand up Meridian + the Triage Agent + FastMCP on your own AWS account with one script, verify end-to-end over HTTPS, and tear down cleanly.
+3. **[3 · Deploy Everything on AWS](03-Full-AWS-Deployment)** — Stand up Meridian + the Triage Agent + FastMCP on your own AWS account (includes one-time IAM bootstrap).
+4. **[4 · Learner Sandbox AWS Deploy](04-Learner-Sandbox-AWS-Deploy)** — Zero-IAM-admin deployment for instructor-provisioned sandbox accounts (`LEARNER_ID` isolated).
 
 ## Architecture Diagrams (Excalidraw)
 

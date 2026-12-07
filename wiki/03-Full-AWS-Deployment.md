@@ -1,5 +1,7 @@
 # 3 · Deploy Meridian & Agents on AWS
 
+> **Using an instructor-provisioned sandbox account (no IAM admin)?** Use **[4 · Learner Sandbox AWS Deploy](04-Learner-Sandbox-AWS-Deploy)** instead.
+
 Why only **Demo 2's** workflow is deployed:
 - **Demo 1** is an incomplete teaching trace (stops before evidence retrieval, guardrails, or write-back). Keep it local.
 - **Demo 2** is a complete unit of work (`Sense → Think → Guard → Act`). On AWS, `codebase/deploy/ec2/aws_stack.sh` hosts both **Meridian** and the **AgentCore Runtimes** inside your AWS account.

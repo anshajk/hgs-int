@@ -16,6 +16,7 @@ EXPECTED_TEMPLATES = (
     "triage-execution-policy.json",
     "mcp-execution-policy.json",
     "deployer-policy.json",
+    "learner-sandbox-policy.json",
 )
 
 
@@ -73,3 +74,50 @@ def test_aws_stack_script_supports_bootstrap_iam_and_portable_vpc_s3():
     )
     assert proc.returncode == 2
     assert "bootstrap-iam" in proc.stderr
+
+
+def test_learner_sandbox_policy_and_learner_script_exist_and_need_no_iam_admin():
+    policy_path = IAM_DIR / "learner-sandbox-policy.json"
+    assert policy_path.is_file()
+    doc = json.loads(
+        policy_path.read_text()
+        .replace("__ACCOUNT_ID__", "123456789012")
+        .replace("__REGION__", "us-east-1")
+    )
+    actions = {
+        act
+        for stmt in doc["Statement"]
+        if stmt["Effect"] == "Allow"
+        for act in (stmt["Action"] if isinstance(stmt["Action"], list) else [stmt["Action"]])
+    }
+    # Wide sandbox service permissions to prevent classroom hiccups
+    for required in (
+        "bedrock:*",
+        "bedrock-agentcore:*",
+        "ec2:*",
+        "cloudfront:*",
+        "ecr:*",
+        "ssm:*",
+        "iam:PassRole",
+        "aws-marketplace:Subscribe",
+    ):
+        assert required in actions, f"Missing {required} in learner-sandbox-policy.json"
+    # Learners do NOT get IAM admin / role-creation actions
+    for forbidden in ("iam:*", "iam:CreateRole", "iam:CreateUser", "sso-admin:*"):
+        assert forbidden not in actions
+
+    learner_sh = EC2_DIR / "learner_aws_stack.sh"
+    assert learner_sh.is_file()
+    subprocess.run(["bash", "-n", str(learner_sh)], check=True)
+    ltxt = learner_sh.read_text()
+    assert "LEARNER_ID" in ltxt
+    assert "aws.env" in ltxt
+    assert "create-role" not in ltxt
+
+    proc = subprocess.run(
+        ["bash", str(learner_sh), "help"],
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode == 2
+    assert "preflight" in proc.stderr and "up" in proc.stderr

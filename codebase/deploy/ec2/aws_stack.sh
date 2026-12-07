@@ -188,10 +188,26 @@ cmd_bootstrap_iam() {
     --policy-document "file://$tmp_iam/mcp-execution-policy.json"
   echo "  ✓ FastMCP Runtime execution role ready ($MCP_ROLE_ARN)"
 
-  # 4. Render deployer policy locally (gitignored) + optionally attach to SSO Permission Set or IAM Role
+  # 4. Render deployer & learner sandbox policies locally (gitignored)
   cp "$tmp_iam/deployer-policy.json" "$IAM_TEMPLATE_DIR/deployer.local.json"
-  chmod 600 "$IAM_TEMPLATE_DIR/deployer.local.json"
-  echo "  ✓ Rendered deployer policy -> $IAM_TEMPLATE_DIR/deployer.local.json"
+  cp "$tmp_iam/learner-sandbox-policy.json" "$IAM_TEMPLATE_DIR/learner-sandbox.local.json"
+  chmod 600 "$IAM_TEMPLATE_DIR/deployer.local.json" "$IAM_TEMPLATE_DIR/learner-sandbox.local.json"
+  echo "  ✓ Rendered deployer policy        -> $IAM_TEMPLATE_DIR/deployer.local.json"
+  echo "  ✓ Rendered learner sandbox policy -> $IAM_TEMPLATE_DIR/learner-sandbox.local.json"
+
+  if [[ -n "${LEARNER_IAM_ROLE:-}" ]]; then
+    aws iam put-role-policy --role-name "$LEARNER_IAM_ROLE" \
+      --policy-name MeridianLearnerSandbox \
+      --policy-document "file://$IAM_TEMPLATE_DIR/learner-sandbox.local.json"
+    echo "  ✓ Attached wide learner sandbox policy to IAM role: $LEARNER_IAM_ROLE"
+  fi
+
+  if [[ -n "${LEARNER_IAM_USER:-}" ]]; then
+    aws iam put-user-policy --user-name "$LEARNER_IAM_USER" \
+      --policy-name MeridianLearnerSandbox \
+      --policy-document "file://$IAM_TEMPLATE_DIR/learner-sandbox.local.json"
+    echo "  ✓ Attached wide learner sandbox policy to IAM user: $LEARNER_IAM_USER"
+  fi
 
   if [[ -n "${DEPLOYER_IAM_ROLE:-}" ]]; then
     aws iam put-role-policy --role-name "$DEPLOYER_IAM_ROLE" \

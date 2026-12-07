@@ -5,7 +5,7 @@
       "Sid": "PullServerImage",
       "Effect": "Allow",
       "Action": ["ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer"],
-      "Resource": "arn:aws:ecr:__REGION__:__ACCOUNT_ID__:repository/meridian-mcp"
+      "Resource": "arn:aws:ecr:__REGION__:__ACCOUNT_ID__:repository/meridian-mcp*"
     },
     {
       "Sid": "EcrLogin",
@@ -17,7 +17,7 @@
       "Sid": "RuntimeLogGroups",
       "Effect": "Allow",
       "Action": ["logs:CreateLogGroup", "logs:DescribeLogStreams", "logs:PutResourcePolicy"],
-      "Resource": "arn:aws:logs:__REGION__:__ACCOUNT_ID__:log-group:/aws/bedrock-agentcore/runtimes/meridian_mcp-*"
+      "Resource": "arn:aws:logs:__REGION__:__ACCOUNT_ID__:log-group:/aws/bedrock-agentcore/runtimes/meridian_*"
     },
     {
       "Sid": "DiscoverLogGroups",
@@ -29,13 +29,13 @@
       "Sid": "RuntimeLogEvents",
       "Effect": "Allow",
       "Action": ["logs:CreateLogStream", "logs:PutLogEvents"],
-      "Resource": "arn:aws:logs:__REGION__:__ACCOUNT_ID__:log-group:/aws/bedrock-agentcore/runtimes/meridian_mcp-*:log-stream:*"
+      "Resource": "arn:aws:logs:__REGION__:__ACCOUNT_ID__:log-group:/aws/bedrock-agentcore/runtimes/meridian_*:log-stream:*"
     },
     {
       "Sid": "ReadMeridianDemoSecret",
       "Effect": "Allow",
       "Action": "secretsmanager:GetSecretValue",
-      "Resource": "arn:aws:secretsmanager:__REGION__:__ACCOUNT_ID__:secret:meridian/aws-stack/*"
+      "Resource": "arn:aws:secretsmanager:__REGION__:__ACCOUNT_ID__:secret:meridian/*"
     }
   ]
 }

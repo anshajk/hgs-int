@@ -5,13 +5,13 @@
       "Sid": "ReadTriageDeploymentCode",
       "Effect": "Allow",
       "Action": ["s3:GetObject", "s3:GetObjectVersion"],
-      "Resource": "arn:aws:s3:::meridian-triage-code-__ACCOUNT_ID__-__REGION__/meridian_triage_demo/*"
+      "Resource": "arn:aws:s3:::meridian-*-__ACCOUNT_ID__-__REGION__/*"
     },
     {
       "Sid": "RuntimeLogGroups",
       "Effect": "Allow",
       "Action": ["logs:CreateLogGroup", "logs:DescribeLogStreams", "logs:PutResourcePolicy"],
-      "Resource": "arn:aws:logs:__REGION__:__ACCOUNT_ID__:log-group:/aws/bedrock-agentcore/runtimes/meridian_triage_demo-*"
+      "Resource": "arn:aws:logs:__REGION__:__ACCOUNT_ID__:log-group:/aws/bedrock-agentcore/runtimes/meridian_*"
     },
     {
       "Sid": "DiscoverLogGroups",
@@ -23,13 +23,13 @@
       "Sid": "RuntimeLogEvents",
       "Effect": "Allow",
       "Action": ["logs:CreateLogStream", "logs:PutLogEvents"],
-      "Resource": "arn:aws:logs:__REGION__:__ACCOUNT_ID__:log-group:/aws/bedrock-agentcore/runtimes/meridian_triage_demo-*:log-stream:*"
+      "Resource": "arn:aws:logs:__REGION__:__ACCOUNT_ID__:log-group:/aws/bedrock-agentcore/runtimes/meridian_*:log-stream:*"
     },
     {
       "Sid": "ReadMeridianDemoSecret",
       "Effect": "Allow",
       "Action": "secretsmanager:GetSecretValue",
-      "Resource": "arn:aws:secretsmanager:__REGION__:__ACCOUNT_ID__:secret:meridian/aws-stack/*"
+      "Resource": "arn:aws:secretsmanager:__REGION__:__ACCOUNT_ID__:secret:meridian/*"
     },
     {
       "Sid": "StreamBedrockModels",
