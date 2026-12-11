@@ -39,3 +39,20 @@ def test_build_mcp_params_and_gradio_interface():
 
     app = chat_ui.build_ui(live=False, mock=True)
     assert isinstance(app, gr.Blocks)
+
+
+def test_chat_ui_uses_file_errlog_and_survives_broken_parent_stderr(monkeypatch):
+    import errno
+    import chat_ui
+
+    class BrokenStderr:
+        def write(self, _s: str) -> int:
+            raise OSError(errno.EBADF, "Bad file descriptor")
+
+        def flush(self) -> None:
+            raise OSError(errno.EBADF, "Bad file descriptor")
+
+    monkeypatch.setattr(sys, "stderr", BrokenStderr())
+    msgs = asyncio.run(chat_ui.respond("Check dispute 4417", [], "a", live=False, mock=True))
+    assert "NORTHGATE DIGITAL" in msgs[-1].content
+

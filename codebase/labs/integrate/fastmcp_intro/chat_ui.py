@@ -8,33 +8,51 @@ Run from repo root:
 from __future__ import annotations
 
 import argparse
-import json
 import os
 from pathlib import Path
 import re
 import sys
+from tempfile import TemporaryFile
+from typing import TextIO
+
+os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")
 
 from agents import Agent, Runner, SQLiteSession
 from agents.extensions.models.litellm_model import LitellmModel
 from agents.items import ToolCallItem, ToolCallOutputItem
 from agents.mcp import MCPServerStdio
 import gradio as gr
+from mcp.client.stdio import stdio_client
 
 HERE = Path(__file__).resolve().parent
 DEMO_DIR = HERE.parents[1] / "build" / "demo"
 if str(DEMO_DIR) not in sys.path:
     sys.path.insert(0, str(DEMO_DIR))
 
-from common import MODEL_FAST, configure_litellm, configure_tracing  # noqa: E402
+from common import MODEL_FAST, configure_litellm, configure_tracing  # type: ignore[import-not-found]  # noqa: E402
 
 SESSIONS: dict[tuple[str, bool], SQLiteSession] = {}
+
+
+class _LoggedMCPServerStdio(MCPServerStdio):
+    """Passes a real file errlog so Windows CREATE_NO_WINDOW never inherits a bad console handle."""
+
+    def __init__(self, *args, errlog: TextIO, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self._errlog = errlog
+
+    def create_streams(self):
+        return stdio_client(self.params, errlog=self._errlog)
 
 
 def mcp_stdio_params(analyst: str, *, live: bool = True) -> dict:
     child_env = {k: v for k, v in os.environ.items() if k != "MERIDIAN_API_KEY"}
     child_env["FASTMCP_LOG_LEVEL"] = "CRITICAL"
-    server_py = HERE / ".venv" / "bin" / "python"
-    python_cmd = str(server_py) if server_py.is_file() else sys.executable
+    candidates = (
+        HERE / ".venv" / "Scripts" / "python.exe",
+        HERE / ".venv" / "bin" / "python",
+    )
+    python_cmd = next((str(p) for p in candidates if p.is_file()), sys.executable)
     args = [str(HERE / "server.py"), "--analyst", analyst] + (["--live"] if live else [])
     return {"command": python_cmd, "args": args, "cwd": str(HERE), "env": child_env}
 
@@ -76,44 +94,56 @@ async def respond(
     if not history or key not in SESSIONS:
         SESSIONS[key] = SQLiteSession(f"meridian-chat-{analyst}")
 
-    async with MCPServerStdio(
-        name=f"meridian-analyst-{analyst}",
-        params=mcp_stdio_params(analyst, live=live and not mock),
-        cache_tools_list=True,
-        client_session_timeout_seconds=20,
-    ) as mcp_server:
-        if mock:
-            return await _mock_mcp_turn(message, mcp_server, analyst)
-
-        configure_litellm()
-        agent = Agent(
-            name=f"Meridian Analyst {analyst.upper()} Assistant",
-            instructions=(
-                f"You assist Meridian Bank dispute analyst_{analyst} (scope: type_{analyst}). "
-                "Always use the Meridian MCP tools to answer questions about queues, disputes, "
-                "evidence, Customer 360 profiles, account transactions, Regulation E policies, "
-                "or ticket creation. Cite exact IDs and [chunk N] policy sections; if a tool "
-                "returns Access denied, report clearly that the dispute is outside your RBAC scope."
-            ),
-            model=LitellmModel(model=MODEL_FAST),
-            mcp_servers=[mcp_server],
-        )
+    with TemporaryFile(mode="w+", encoding="utf-8") as server_errlog:
         try:
-            result = await Runner.run(agent, message, session=SESSIONS[key])
-        except Exception as exc:
-            msg = str(exc)
-            if any(tok in msg for tok in ("SSO", "TokenRetrievalError", "ExpiredToken", "NoCredentialsError")):
-                profile = os.environ.get("AWS_PROFILE", "meridian-dev")
-                return [gr.ChatMessage(
-                    role="assistant",
-                    content=(
-                        f"⚠️ **AWS Bedrock credentials expired or missing.**\n\n"
-                        f"Run `aws sso login --profile {profile}` in your terminal and resend "
-                        f"(no UI restart needed), or run with `--mock` for `$0` offline mode.\n\n"
-                        f"`{type(exc).__name__}: {msg}`"
+            async with _LoggedMCPServerStdio(
+                name=f"meridian-analyst-{analyst}",
+                params=mcp_stdio_params(analyst, live=live and not mock),
+                errlog=server_errlog,
+                cache_tools_list=True,
+                client_session_timeout_seconds=20,
+            ) as mcp_server:
+                if mock:
+                    return await _mock_mcp_turn(message, mcp_server, analyst)
+
+                configure_litellm()
+                agent = Agent(
+                    name=f"Meridian Analyst {analyst.upper()} Assistant",
+                    instructions=(
+                        f"You assist Meridian Bank dispute analyst_{analyst} (scope: type_{analyst}). "
+                        "Always use the Meridian MCP tools to answer questions about queues, disputes, "
+                        "evidence, Customer 360 profiles, account transactions, Regulation E policies, "
+                        "or ticket creation. Cite exact IDs and [chunk N] policy sections; if a tool "
+                        "returns Access denied, report clearly that the dispute is outside your RBAC scope."
                     ),
-                )]
-            raise
+                    model=LitellmModel(model=MODEL_FAST),
+                    mcp_servers=[mcp_server],
+                )
+                try:
+                    result = await Runner.run(agent, message, session=SESSIONS[key])
+                except Exception as exc:
+                    msg = str(exc)
+                    if any(tok in msg for tok in ("SSO", "TokenRetrievalError", "ExpiredToken", "NoCredentialsError")):
+                        profile = os.environ.get("AWS_PROFILE", "meridian-dev")
+                        return [gr.ChatMessage(
+                            role="assistant",
+                            content=(
+                                f"⚠️ **AWS Bedrock credentials expired or missing.**\n\n"
+                                f"Run `aws sso login --profile {profile}` in your terminal and resend "
+                                f"(no UI restart needed), or run with `--mock` for `$0` offline mode.\n\n"
+                                f"`{type(exc).__name__}: {msg}`"
+                            ),
+                        )]
+                    raise
+        finally:
+            try:
+                server_errlog.seek(0)
+                captured = server_errlog.read()
+                if captured and sys.stderr is not None:
+                    sys.stderr.write(captured)
+                    sys.stderr.flush()
+            except OSError:
+                pass
 
     cards: list[gr.ChatMessage] = []
     outputs = [str(it.output) for it in result.new_items if isinstance(it, ToolCallOutputItem)]
@@ -168,4 +198,8 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if not args.mock:
         configure_tracing("meridian-mcp-chat")
-    build_ui(live=not args.offline_fixtures, mock=args.mock).launch(server_name="127.0.0.1", server_port=args.port)
+    build_ui(live=not args.offline_fixtures, mock=args.mock).launch(
+        server_name="127.0.0.1",
+        server_port=args.port,
+        show_error=True,
+    )

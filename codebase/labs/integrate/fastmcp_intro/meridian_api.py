@@ -20,6 +20,18 @@ def retryable(error: BaseException) -> bool:
     return False
 
 
+def emit_stderr_json(payload: dict[str, Any]) -> None:
+    """Write structured JSON to stderr without failing when Windows detaches console handles."""
+    if sys.stderr is None:
+        return
+    try:
+        print(json.dumps(payload), file=sys.stderr, flush=True)
+    except OSError:
+        # Windows CREATE_NO_WINDOW stdio subprocesses can inherit an invalid console
+        # stderr handle ([Errno 9] Bad file descriptor); never fail a tool call over it.
+        pass
+
+
 def log_retry(state: RetryCallState) -> None:
     assert state.outcome is not None and state.next_action is not None
     error = state.outcome.exception()
@@ -27,10 +39,10 @@ def log_retry(state: RetryCallState) -> None:
         f"HTTP {error.response.status_code}"
         if isinstance(error, httpx.HTTPStatusError) else str(error)
     )
-    print(json.dumps({
+    emit_stderr_json({
         "event": "retry", "attempt": state.attempt_number,
         "reason": reason, "wait_seconds": state.next_action.sleep,
-    }), file=sys.stderr, flush=True)
+    })
 
 
 class MeridianAPI:

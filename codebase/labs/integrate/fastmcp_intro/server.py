@@ -12,7 +12,7 @@ from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 import httpx
 
-from meridian_api import MeridianAPI
+from meridian_api import MeridianAPI, emit_stderr_json
 
 DISPUTES = {
     "4417": {
@@ -55,18 +55,14 @@ def create_server(
 
     def audit(action: str, resource: str, decision: str) -> None:
         # stdout belongs to the MCP protocol, not our audit output.
-        print(
-            json.dumps(
-                {
-                    "acting_identity": f"analyst_{analyst}",
-                    "scope": f"type_{analyst}",
-                    "action": action,
-                    "resource": resource,
-                    "decision": decision,
-                }
-            ),
-            file=sys.stderr,
-            flush=True,
+        emit_stderr_json(
+            {
+                "acting_identity": f"analyst_{analyst}",
+                "scope": f"type_{analyst}",
+                "action": action,
+                "resource": resource,
+                "decision": decision,
+            }
         )
 
     def run_live_call(
@@ -242,6 +238,15 @@ def resolve_live_api_key(
 
 
 if __name__ == "__main__":
+    # Windows CREATE_NO_WINDOW stdio children can inherit an invalid console stderr
+    # handle ([Errno 9] Bad file descriptor); redirect broken stderr to devnull early.
+    try:
+        if sys.stderr is not None:
+            sys.stderr.write("")
+            sys.stderr.flush()
+    except OSError:
+        sys.stderr = open(os.devnull, "w", encoding="utf-8")  # noqa: SIM115
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--analyst",

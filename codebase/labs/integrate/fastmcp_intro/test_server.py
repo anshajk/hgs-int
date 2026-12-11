@@ -409,3 +409,33 @@ def test_create_server_defaults_without_explicit_analyst():
     asyncio.run(check())
 
 
+def test_windows_bad_stderr_descriptor_does_not_break_tools(meridian_api, monkeypatch):
+    """Reproduces Windows CREATE_NO_WINDOW + inherited console stderr ([Errno 9] Bad file descriptor)."""
+    import errno
+    url, _state = meridian_api
+
+    class BrokenWindowsStderr:
+        def write(self, _s: str) -> int:
+            raise OSError(errno.EBADF, "Bad file descriptor")
+
+        def flush(self) -> None:
+            raise OSError(errno.EBADF, "Bad file descriptor")
+
+    monkeypatch.setattr(sys, "stderr", BrokenWindowsStderr())
+
+    server = create_server("a", api_key="test-key", base_url=url, simulate_failures=True)
+
+    async def exercise():
+        async with Client(server) as client:
+            listed = await client.call_tool("list_disputes", {"breached_only": True, "limit": 5})
+            assert listed.data["count"] == 1
+            ticket = await client.call_tool(
+                "create_ticket",
+                {"dispute_id": "29", "subject": "S", "body": "B", "idem_key": "win-1"},
+            )
+            assert ticket.data["idempotent_replay"] is True
+
+    asyncio.run(exercise())
+
+
+
