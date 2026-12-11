@@ -29,7 +29,7 @@ POLICIES = [
 
 
 def create_server(
-    analyst: str,
+    analyst: str = "a",
     *,
     api_key: str | None = None,
     base_url: str = "http://localhost:3100/api/v1",
@@ -246,8 +246,8 @@ if __name__ == "__main__":
     parser.add_argument(
         "--analyst",
         choices=("a", "b"),
-        required=True,
-        help="Local teaching badge, NOT production authentication.",
+        default="a",
+        help="Optional startup profile ('a' default, or 'b').",
     )
     parser.add_argument(
         "--live",

@@ -139,23 +139,23 @@ def build_ui(*, live: bool = True, mock: bool = False) -> gr.Blocks:
     return gr.ChatInterface(
         fn=_chat_fn,
         title="Meridian Dispute Copilot — OpenAI Agents SDK + FastMCP",
-        description=f"**Mode:** `{mode_tag}` · Switch **Analyst Identity** below to test live RBAC (`type_a` vs `type_b`).",
+        description=f"**Mode:** `{mode_tag}` · Connected to `fastmcp_intro/server.py` over MCP stdio (expand any `🔧 MCP · <tool>` card to inspect tool calls).",
         additional_inputs=[
             gr.Radio(
-                choices=[("Analyst A (type_a — Fraud / Reg E)", "a"), ("Analyst B (type_b — Merchant)", "b")],
+                choices=[("Default Key Profile (A)", "a"), ("Secondary Key Profile (B)", "b")],
                 value="a",
-                label="Acting Identity (server-side MCP startup badge)",
+                label="Server API Key Profile",
             )
         ],
-        additional_inputs_accordion=gr.Accordion(label="Active Analyst Identity (RBAC Scope)", open=True),
+        additional_inputs_accordion=gr.Accordion(label="Advanced: Server Key Profile", open=False),
         examples=[
-            ["List the top 5 Reg-E breached disputes in my queue.", "a"],
-            ["Investigate dispute 29: pull dispute details, evidence, Customer 360, and matching Reg E policy.", "a"],
-            ["Try looking up dispute 29 as Analyst B.", "b"],
-            ["Look up dispute 1 as Analyst B and summarize the evidence.", "b"],
+            ["List the top 5 Reg-E breached disputes in the queue.", "a"],
+            ["Investigate dispute 29: pull dispute details, evidence, and Customer 360 profile.", "a"],
+            ["List recent transactions on account 7419 and search Regulation E provisional credit policy.", "a"],
+            ["Create an investigation ticket on dispute 29 with idempotency key chat-demo-29-v1.", "a"],
         ] if not mock else [
             ["Check dispute 4417 and provisional credit policy", "a"],
-            ["Check dispute 4417", "b"],
+            ["Search policy for credit", "a"],
         ],
     )
 

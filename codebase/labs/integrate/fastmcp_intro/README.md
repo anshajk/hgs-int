@@ -271,38 +271,33 @@ waits for MCP messages on stdin; it is not an interactive command-line chat.
 
 This repository includes workspace-root [`.mcp.json`](../../../../.mcp.json) in the
 portable `mcpServers` format read natively by VS Code's Copilot harness and
-GitHub Copilot CLI (avoiding deprecated `.vscode/mcp.json` migration warnings).
-It defines **`meridianAnalystA`** (`--analyst a --live`) and
-**`meridianAnalystB`** (`--analyst b --live`) with zero credentials in git: each
-server reads `MERIDIAN_KEY_A` / `MERIDIAN_KEY_B` from the environment or your
-gitignored `codebase/.env` / `codebase/.envrc`.
+GitHub Copilot CLI. It defines a single **`meridian`** MCP server (`server.py --live`)
+with zero credentials in git — automatically reading `MERIDIAN_API_KEY` from your
+environment or gitignored `codebase/.env` / `codebase/.envrc`.
 
 ### 1. Live tools exposed with `--live`
 
-| Tool | Meridian Endpoint | Behavior & RBAC |
+| Tool | Meridian Endpoint | Behavior |
 |---|---|---|
-| `list_disputes(status, breached_only, limit)` | `GET /api/v1/disputes` | Lists disputes visible to the analyst's scope (`type_a` or `type_b`) |
-| `lookup_dispute(dispute_id)` | `GET /api/v1/disputes/{id}` | Full dispute record; uniform `Access denied` on out-of-scope or missing IDs |
-| `get_dispute_evidence(dispute_id)` | `GET /api/v1/disputes/{id}/evidence` | Card network, core banking, and CRM artifacts; uniform `Access denied` on 403/404 |
-| `get_customer_360(customer_id)` | `GET /api/v1/customers/{id}` | Customer profile, accounts, recent transactions, and scope-filtered disputes |
-| `list_transactions(account_id, limit)` | `GET /api/v1/transactions` | Recent ledger entries for an account |
+| `list_disputes(status, breached_only, limit)` | `GET /api/v1/disputes` | Lists open or Reg-E breached disputes |
+| `lookup_dispute(dispute_id)` | `GET /api/v1/disputes/{id}` | Full dispute record + `stderr` audit |
+| `get_dispute_evidence(dispute_id)` | `GET /api/v1/disputes/{id}/evidence` | Card network, core banking, and CRM artifacts |
+| `get_customer_360(customer_id)` | `GET /api/v1/customers/{id}` | Customer profile, accounts, recent transactions, and disputes |
+| `list_transactions(account_id, limit)` | `GET /api/v1/transactions` | Recent ledger entries for an account (e.g., `7419` for dispute `29`) |
 | `search_policy(query)` | `GET /api/v1/policies?q=…` | Live Reg E policy chunks with multi-word keyword fallback |
-| `create_ticket(dispute_id, subject, body, idem_key)` | `POST /api/v1/disputes/{id}/tickets` | Verifies `/me` (`learnerId` + scope), retries transient 5xx/timeouts with Tenacity + `Idempotency-Key` |
+| `create_ticket(dispute_id, subject, body, idem_key)` | `POST /api/v1/disputes/{id}/tickets` | Retries transient 5xx/timeouts with Tenacity + `Idempotency-Key` |
 
 ### 2. Start & invoke from VS Code Copilot Chat
 
 1. Ensure local Meridian is up (`cd codebase && make up && make web`), keys are
    saved in `codebase/.env` (or `codebase/.envrc` — task `01 - Save Analyst Keys To Env`
-   mints them automatically), and this lab's virtualenv exists
-   (`cd codebase/labs/integrate/fastmcp_intro && uv sync`).
+   mints them automatically), and either `uv sync` or root `.venv` (`pip`) is installed.
 2. In VS Code Chat (**Copilot** harness), run **Chat: Open Customizations** ->
-   **MCP Servers** (or **MCP: List Servers**) to confirm **`meridianAnalystA`**
-   and **`meridianAnalystB`** from [`.mcp.json`](../../../../.mcp.json) are enabled.
-3. Ask Copilot in Chat (enable **`meridianAnalystA`**, disable `meridianAnalystB`
-   or specify `meridianAnalystA` in your prompt):
-   - *"List the top 5 Reg-E breached disputes in my queue."*
+   **MCP Servers** (or **MCP: List Servers**) to confirm **`meridian`** from
+   [`.mcp.json`](../../../../.mcp.json) is enabled.
+3. Ask Copilot in Chat:
+   - *"List the top 5 Reg-E breached disputes in the queue."*
    - *"Investigate dispute 29 end to end: pull the dispute, its evidence, the customer 360 profile, recent account transactions, and the matching Regulation E provisional credit policy."*
-   - *"Now try looking up dispute 1."* -> Copilot receives `Access denied` (Type B is outside Analyst A's scope, indistinguishable from a missing ID).
    - *"Create an investigation ticket on dispute 29 summarizing the provisional credit deadline with idempotency key `vscode-demo-29-v1`."* (Run it a second time with the same key to show `replayed: true`!)
 
 ### 3. Conversational Gradio Web UI (OpenAI Agents SDK + FastMCP)
@@ -318,8 +313,7 @@ instead of VS Code, launch [chat_ui.py](chat_ui.py) from the repository root:
 .venv/bin/python codebase/labs/integrate/fastmcp_intro/chat_ui.py --mock
 ```
 
-Open **`http://127.0.0.1:7860`**. Use the **Active Analyst Identity** radio toggle
-(`Analyst A` vs `Analyst B`) to switch RBAC scopes live on screen, expand any
+Open **`http://127.0.0.1:7860`**, click any example prompt, expand any
 `🔧 MCP · <tool_name>` accordion to inspect raw tool arguments/results, and watch
 full OpenTelemetry traces in Arize Phoenix (`http://127.0.0.1:6006`).
 

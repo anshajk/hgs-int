@@ -397,3 +397,15 @@ def test_resolve_live_api_key_prefers_env_then_local_dotenv(tmp_path, monkeypatc
     monkeypatch.setenv("MERIDIAN_API_KEY", "mrdn_explicit")
     assert resolve_live_api_key("a", env_files=(dotenv,)) == "mrdn_explicit"
 
+
+def test_create_server_defaults_without_explicit_analyst():
+    async def check():
+        async with Client(create_server()) as client:
+            tools = {t.name for t in await client.list_tools()}
+            assert tools == {"lookup_dispute", "search_policy"}
+            res = await client.call_tool("lookup_dispute", {"dispute_id": "4417"})
+            assert res.data["merchant"] == "NORTHGATE DIGITAL"
+
+    asyncio.run(check())
+
+

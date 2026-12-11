@@ -1,6 +1,6 @@
-# Day 7 — Building & Deploying Production Agents
+# Meridian FDE — Production Agents & Enterprise Integration
 
-Today moves a Regulation E payment-dispute agent from **primitives on your laptop** to a **guarded, deployed cloud service** writing tickets into **Meridian Bank**.
+Move a Regulation E payment-dispute agent from **primitives on your laptop** (Day 7) to a **deployed AWS cloud service** and **MCP enterprise integrations** (Day 9).
 
 ## Progression at a Glance
 
@@ -10,19 +10,22 @@ Today moves a Regulation E payment-dispute agent from **primitives on your lapto
 | **B · Local Hybrid** | Laptop (`localhost:3100` + Docker Postgres) | Laptop (`.venv` Python) | **AWS Bedrock** | Pennies per run |
 | **C · Full AWS Stack** | **CloudFront HTTPS + EC2 `t4g.small`** | **Bedrock AgentCore Runtime** | **AWS Bedrock** | ~$0.017/hr until torn down |
 
-## Follow in Order
+## Day 7 — Building & Deploying Production Agents
 
-1. **[1 · Local Meridian Setup](01-Local-Meridian-Setup)** — Boot Postgres, load the deterministic seed, mint scoped API keys, and start the Ops Console on `:3100`.
+1. **[1 · Local Meridian Setup](01-Local-Meridian-Setup)** — Boot Postgres, load the deterministic seed, mint API keys, and start the Ops Console on `:3100`.
 2. **[2 · Local Demos 1 & 2](02-Local-Agent-Demos-1-and-2)** — Run **Demo 1** (Agent · Tool · Handoff · Streaming) and **Demo 2** (`Triage → Evidence → Policy` + Guardrails + Ticket Write-Back), first with `--mock` and then live against AWS Bedrock.
-3. **[3 · Deploy Everything on AWS](03-Full-AWS-Deployment)** — Stand up Meridian + the Triage Agent + FastMCP on your own AWS account (includes one-time IAM bootstrap).
+3. **[3 · Deploy Everything on AWS](03-Full-AWS-Deployment)** — Stand up Meridian + the Triage Agent on your own AWS account (includes one-time IAM bootstrap).
 4. **[4 · Learner Sandbox AWS Deploy](04-Learner-Sandbox-AWS-Deploy)** — Zero-IAM-admin deployment for instructor-provisioned sandbox accounts (`LEARNER_ID` isolated).
-5. **[5 · Governed MCP Server, Copilot Host & Gradio Chatbot](05-MCP-Demo-and-Chatbot)** — Run the FastMCP server offline (`$0`), test safe-to-retry writes, connect **VS Code GitHub Copilot** via `.mcp.json`, and launch the **Gradio + OpenAI Agents SDK** web UI.
+
+## Day 9 — Enterprise Integration (MCP)
+
+5. **[5 · MCP Server, VS Code Copilot & Gradio Chatbot](05-MCP-Demo-and-Chatbot)** — Build one FastMCP server over Meridian `/api/v1`, verify resilient writes (`Idempotency-Key` + Tenacity backoff), and connect it to **VS Code GitHub Copilot** (`.mcp.json`) and a **Gradio + OpenAI Agents SDK** web chatbot.
 
 ## Architecture Diagrams (Excalidraw)
 
 Open any of these in VS Code (Excalidraw extension) or drag onto [excalidraw.com](https://excalidraw.com):
 
-- **Demo 1 Primitives & Handoff:** `codebase/labs/build/demo/demo1-primitives-agents-and-handoffs.excalidraw`
-- **Local vs. Full AWS Environments:** `codebase/labs/build/demo/local-vs-aws-execution-environments.excalidraw`
-- **Full AWS Stack Topology:** `codebase/deploy/ec2/aws-meridian-agentcore-architecture.excalidraw`
-- **MCP Architecture, Request Flow & 7 Live Tools:** `codebase/labs/integrate/fastmcp_intro/mcp-architecture-and-request-flow.excalidraw`
+- **Day 7 · Demo 1 Primitives & Handoff:** `codebase/labs/build/demo/demo1-primitives-agents-and-handoffs.excalidraw`
+- **Day 7 · Local vs. Full AWS Environments:** `codebase/labs/build/demo/local-vs-aws-execution-environments.excalidraw`
+- **Day 7 · Full AWS Stack Topology:** `codebase/deploy/ec2/aws-meridian-agentcore-architecture.excalidraw`
+- **Day 9 · MCP Architecture, Request Flow & 7 Live Tools:** `codebase/labs/integrate/fastmcp_intro/mcp-architecture-and-request-flow.excalidraw`
