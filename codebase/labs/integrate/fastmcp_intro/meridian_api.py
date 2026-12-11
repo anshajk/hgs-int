@@ -2,6 +2,7 @@
 
 import json
 import sys
+from typing import Any
 from urllib.parse import urlsplit
 
 from fastmcp.exceptions import ToolError
@@ -62,6 +63,65 @@ class MeridianAPI:
         self.simulate_unavailable = simulate_failures
         self.simulate_lost_response = simulate_failures
 
+    @staticmethod
+    def _numeric_id(value: str, label: str) -> str:
+        cleaned = value.strip()
+        if not cleaned.isdecimal():
+            raise ToolError(f"A numeric {label} is required")
+        return cleaned
+
+    def _get_json(self, path: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        with httpx.Client(timeout=10, trust_env=False) as http:
+            self.check_identity(http)
+            response = http.get(
+                f"{self.base_url}{path}", headers=self.headers, params=params,
+            )
+            response.raise_for_status()
+            return response.json()
+
+    def lookup_dispute(self, dispute_id: str) -> dict[str, Any]:
+        did = self._numeric_id(dispute_id, "dispute_id")
+        return self._get_json(f"/disputes/{did}")["dispute"]
+
+    def search_policy(self, query: str) -> list[str]:
+        cleaned = query.strip()
+        chunks = self._get_json("/policies", {"q": cleaned} if cleaned else None).get("chunks", [])
+        if not chunks and cleaned:
+            seen: dict[str, dict[str, Any]] = {}
+            for term in [w for w in cleaned.split() if len(w) >= 4]:
+                for chunk in self._get_json("/policies", {"q": term}).get("chunks", []):
+                    seen.setdefault(str(chunk["chunk_id"]), chunk)
+            chunks = list(seen.values())[:10]
+        return [
+            f"[chunk {c['chunk_id']}] ({c.get('section', 'Policy')}) {c['content']}"
+            for c in chunks
+        ]
+
+    def list_disputes(
+        self,
+        status: str | None = None,
+        breached_only: bool = False,
+        limit: int = 20,
+    ) -> dict[str, Any]:
+        params: dict[str, Any] = {"limit": max(1, min(limit, 200))}
+        if status and status.strip():
+            params["status"] = status.strip()
+        if breached_only:
+            params["breached"] = "true"
+        return self._get_json("/disputes", params)
+
+    def get_dispute_evidence(self, dispute_id: str) -> dict[str, Any]:
+        did = self._numeric_id(dispute_id, "dispute_id")
+        return self._get_json(f"/disputes/{did}/evidence")
+
+    def get_customer_360(self, customer_id: str) -> dict[str, Any]:
+        cid = self._numeric_id(customer_id, "customer_id")
+        return self._get_json(f"/customers/{cid}")
+
+    def list_transactions(self, account_id: str, limit: int = 20) -> dict[str, Any]:
+        aid = self._numeric_id(account_id, "account_id")
+        return self._get_json("/transactions", {"accountId": aid, "limit": max(1, min(limit, 200))})
+
     def create_ticket(
         self, dispute_id: str, subject: str, body: str, idem_key: str,
     ) -> dict[str, str | bool]:
@@ -70,15 +130,15 @@ class MeridianAPI:
         ):
             raise ToolError("A numeric dispute ID and non-empty fields are required")
         with httpx.Client(timeout=10, trust_env=False) as http:
-            self.check_identity(http)
+            self.check_identity(http, require_learner_id=True)
             return self.post_ticket(http, dispute_id, subject, body, idem_key)
 
-    def check_identity(self, http: httpx.Client) -> None:
+    def check_identity(self, http: httpx.Client, *, require_learner_id: bool = False) -> None:
         response = http.get(f"{self.base_url}/me", headers=self.headers)
         response.raise_for_status()
         principal = response.json()
         # Meridian only deduplicates writes for learner-scoped keys.
-        if not principal.get("learnerId"):
+        if require_learner_id and not principal.get("learnerId"):
             raise ToolError("This key needs a learnerId for safe-to-retry writes")
         if principal.get("scope") != self.scope:
             raise ToolError("API key scope does not match the startup analyst")

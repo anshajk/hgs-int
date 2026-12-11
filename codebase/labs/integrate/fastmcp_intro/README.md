@@ -4,9 +4,14 @@ Start with two tools, one scope check, and one audit function. This is a **real 
 FastMCP handles initialization, tool discovery, typed input schemas, tool calls,
 and MCP tool errors. There is no LLM, cloud service, or paid key.
 
-The original [governed-door demo](../mcp_demo.py) is unchanged. This introduction
-also offers an **opt-in third tool**, `create_ticket`, to teach safe-to-retry
-writes and Tenacity backoff against your local Meridian app.
+The original [governed-door demo](../mcp_demo.py) is unchanged. When launched
+with `--live` (or `--enable-writes`), this server upgrades `lookup_dispute` and
+`search_policy` to live Meridian `/api/v1` endpoints and exposes **all 7
+Meridian tools** (`list_disputes`, `lookup_dispute`, `get_dispute_evidence`,
+`get_customer_360`, `list_transactions`, `search_policy`, and idempotent
+`create_ticket`) — ready to drive directly from **VS Code GitHub Copilot** (the
+Copilot harness) and **Copilot CLI** via workspace-root
+[`.mcp.json`](../../../../.mcp.json).
 
 For AWS hosting, follow [Deploy the same server to AgentCore Runtime](agentcore/README.md).
 It includes the container, IAM setup, deployment commands, and optional cloud writes.
@@ -233,7 +238,7 @@ Never reuse a key for a different operation.
    two startup identities. Both analysts can search the shared policy text;
    unmatched searches return an empty list.
 
-To connect another stdio MCP client, configure it to launch:
+To connect another stdio MCP client in offline fixture mode, configure it to launch:
 
 ```bash
 uv run --offline --directory /absolute/path/to/fastmcp_intro python server.py --analyst a
@@ -241,6 +246,44 @@ uv run --offline --directory /absolute/path/to/fastmcp_intro python server.py --
 
 Replace the directory with this folder's absolute path. Running the command alone
 waits for MCP messages on stdin; it is not an interactive command-line chat.
+
+## Live Demo in VS Code GitHub Copilot Host (All 7 Tools)
+
+This repository includes workspace-root [`.mcp.json`](../../../../.mcp.json) in the
+portable `mcpServers` format read natively by VS Code's Copilot harness and
+GitHub Copilot CLI (avoiding deprecated `.vscode/mcp.json` migration warnings).
+It defines **`meridianAnalystA`** (`--analyst a --live`) and
+**`meridianAnalystB`** (`--analyst b --live`) with zero credentials in git: each
+server reads `MERIDIAN_KEY_A` / `MERIDIAN_KEY_B` from the environment or your
+gitignored `codebase/.env` / `codebase/.envrc`.
+
+### 1. Live tools exposed with `--live`
+
+| Tool | Meridian Endpoint | Behavior & RBAC |
+|---|---|---|
+| `list_disputes(status, breached_only, limit)` | `GET /api/v1/disputes` | Lists disputes visible to the analyst's scope (`type_a` or `type_b`) |
+| `lookup_dispute(dispute_id)` | `GET /api/v1/disputes/{id}` | Full dispute record; uniform `Access denied` on out-of-scope or missing IDs |
+| `get_dispute_evidence(dispute_id)` | `GET /api/v1/disputes/{id}/evidence` | Card network, core banking, and CRM artifacts; uniform `Access denied` on 403/404 |
+| `get_customer_360(customer_id)` | `GET /api/v1/customers/{id}` | Customer profile, accounts, recent transactions, and scope-filtered disputes |
+| `list_transactions(account_id, limit)` | `GET /api/v1/transactions` | Recent ledger entries for an account |
+| `search_policy(query)` | `GET /api/v1/policies?q=…` | Live Reg E policy chunks with multi-word keyword fallback |
+| `create_ticket(dispute_id, subject, body, idem_key)` | `POST /api/v1/disputes/{id}/tickets` | Verifies `/me` (`learnerId` + scope), retries transient 5xx/timeouts with Tenacity + `Idempotency-Key` |
+
+### 2. Start & invoke from VS Code Copilot Chat
+
+1. Ensure local Meridian is up (`cd codebase && make up && make web`), keys are
+   saved in `codebase/.env` (or `codebase/.envrc` — task `01 - Save Analyst Keys To Env`
+   mints them automatically), and this lab's virtualenv exists
+   (`cd codebase/labs/integrate/fastmcp_intro && uv sync`).
+2. In VS Code Chat (**Copilot** harness), run **Chat: Open Customizations** ->
+   **MCP Servers** (or **MCP: List Servers**) to confirm **`meridianAnalystA`**
+   and **`meridianAnalystB`** from [`.mcp.json`](../../../../.mcp.json) are enabled.
+3. Ask Copilot in Chat (enable **`meridianAnalystA`**, disable `meridianAnalystB`
+   or specify `meridianAnalystA` in your prompt):
+   - *"List the top 5 Reg-E breached disputes in my queue."*
+   - *"Investigate dispute 29 end to end: pull the dispute, its evidence, the customer 360 profile, recent account transactions, and the matching Regulation E provisional credit policy."*
+   - *"Now try looking up dispute 1."* -> Copilot receives `Access denied` (Type B is outside Analyst A's scope, indistinguishable from a missing ID).
+   - *"Create an investigation ticket on dispute 29 summarizing the provisional credit deadline with idempotency key `vscode-demo-29-v1`."* (Run it a second time with the same key to show `replayed: true`!)
 
 ## What heavy lifting does `@mcp.tool` do?
 

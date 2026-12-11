@@ -1,0 +1,32 @@
+{
+  "mcpServers": {
+    "meridianAnalystA": {
+      "type": "stdio",
+      "command": "/bin/sh",
+      "args": [
+        "-c",
+        "root=$(git rev-parse --show-toplevel) && exec \"$root/codebase/labs/integrate/fastmcp_intro/.venv/bin/python\" \"$root/codebase/labs/integrate/fastmcp_intro/server.py\" --analyst a --live"
+      ],
+      "env": {
+        "FASTMCP_LOG_LEVEL": "CRITICAL",
+        "MERIDIAN_BASE_URL": "${MERIDIAN_BASE_URL:-http://localhost:3100/api/v1}",
+        "MERIDIAN_API_KEY": "${MERIDIAN_KEY_A:-}"
+      },
+      "tools": ["*"]
+    },
+    "meridianAnalystB": {
+      "type": "stdio",
+      "command": "/bin/sh",
+      "args": [
+        "-c",
+        "root=$(git rev-parse --show-toplevel) && exec \"$root/codebase/labs/integrate/fastmcp_intro/.venv/bin/python\" \"$root/codebase/labs/integrate/fastmcp_intro/server.py\" --analyst b --live"
+      ],
+      "env": {
+        "FASTMCP_LOG_LEVEL": "CRITICAL",
+        "MERIDIAN_BASE_URL": "${MERIDIAN_BASE_URL:-http://localhost:3100/api/v1}",
+        "MERIDIAN_API_KEY": "${MERIDIAN_KEY_B:-}"
+      },
+      "tools": ["*"]
+    }
+  }
+}
