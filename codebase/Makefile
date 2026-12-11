@@ -72,10 +72,10 @@ test: ## the agent's pytest suite
 	cd agent && uv run pytest -q
 
 mcp: ## the governed door, offline: two-analyst RBAC + idempotency + audit
-	cd labs/integrate && python3 mcp_demo.py
+	cd labs/integrate/fastmcp_intro && uv run --offline python demo.py
 
 mcp-live: ## the same door against MERIDIAN_BASE_URL (needs MERIDIAN_KEY_A/_B)
-	cd labs/integrate && python3 mcp_demo.py --live
+	cd labs/integrate/fastmcp_intro && uv run --offline python demo.py --write-demo --dispute $(DISPUTE)
 	@echo "==> now refresh $(CONSOLE)/disputes/$(DISPUTE) — the ticket is in Linked tickets"
 
 slack: ## Slack escalation demo — all 7 scenarios, offline, $0

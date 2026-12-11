@@ -223,7 +223,7 @@
     {
       "label": "04 - Run Two Analyst RBAC Test",
       "type": "shell",
-      "command": "cd codebase/labs/integrate && python3 mcp_demo.py 4417",
+      "command": "cd codebase/labs/integrate/fastmcp_intro && uv run --offline python demo.py",
       "problemMatcher": []
     },
     {

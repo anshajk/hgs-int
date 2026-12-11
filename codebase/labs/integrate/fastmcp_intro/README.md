@@ -4,13 +4,12 @@ Start with two tools, one scope check, and one audit function. This is a **real 
 FastMCP handles initialization, tool discovery, typed input schemas, tool calls,
 and MCP tool errors. There is no LLM, cloud service, or paid key.
 
-The original [governed-door demo](../mcp_demo.py) is unchanged. When launched
-with `--live` (or `--enable-writes`), this server upgrades `lookup_dispute` and
-`search_policy` to live Meridian `/api/v1` endpoints and exposes **all 7
-Meridian tools** (`list_disputes`, `lookup_dispute`, `get_dispute_evidence`,
-`get_customer_360`, `list_transactions`, `search_policy`, and idempotent
-`create_ticket`) — ready to drive directly from **VS Code GitHub Copilot** (the
-Copilot harness) and **Copilot CLI** via workspace-root
+When launched with `--live` (or `--enable-writes`), this server upgrades
+`lookup_dispute` and `search_policy` to live Meridian `/api/v1` endpoints and
+exposes **all 7 Meridian tools** (`list_disputes`, `lookup_dispute`,
+`get_dispute_evidence`, `get_customer_360`, `list_transactions`, `search_policy`,
+and idempotent `create_ticket`) — ready to drive directly from **VS Code GitHub
+Copilot** (the Copilot harness) and **Copilot CLI** via workspace-root
 [`.mcp.json`](../../../../.mcp.json).
 
 For AWS hosting, follow [Deploy the same server to AgentCore Runtime](agentcore/README.md).
