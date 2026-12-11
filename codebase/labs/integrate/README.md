@@ -10,17 +10,21 @@ happens. *Circuit breaker* = stop calling a failing system for a while instead o
 hammering it. *Enumeration* = probing ids one by one to learn which exist.
 
 **Milestone produced:** **M3 — Integrated & access-controlled.**
-**Marquee demo:** `mcp_demo.py` (in this folder) — a self-contained, runnable MCP server with
-per-user scope enforcement and an append-only audit log, proven by the two-analyst test.
+**Marquee demo:** [`fastmcp_intro/`](fastmcp_intro/README.md) — a runnable FastMCP server
+([`server.py`](fastmcp_intro/server.py)) with per-analyst scope enforcement, uniform
+anti-enumeration denials, `stderr` JSON audit rows, Tenacity retry + `Idempotency-Key`
+writes, **7 live Meridian `/api/v1` tools**, workspace [`.mcp.json`](../../../.mcp.json) for
+VS Code GitHub Copilot, and a conversational Gradio + OpenAI Agents SDK UI
+([`chat_ui.py`](fastmcp_intro/chat_ui.py)).
 
 > Story: last week's pilot user said *"articulate and useless — it can't see our tickets, it
 > can't see the core system, and it has no idea who's asking."* Today you give the agent
 > senses (the MCP door) and a badge (identity + RBAC).
 
-**How this lab works:** in class you *watch* the instructor build the door up on screen and
-answer predict-then-verify drills — there is **no code-along**. You build it yourself at
-home, in this repo: https://github.com/new-programs-ik/fde-curriculum
-— fork + clone → `make verify` → run `codebase/labs/integrate/mcp_demo.py` → extend it into your M3 there.
+**How this lab works:** in class you *watch* the instructor build and demo the MCP door
+across two hosts (VS Code Copilot + a custom OpenAI Agents SDK Gradio chatbot) and answer
+predict-then-verify drills. You build M3 in your own fork:
+fork + clone → `cd codebase && make verify` → run `cd codebase && make mcp` → extend into your M3.
 
 **In-class activities (instructor-run, all-cohort, no code):**
 - **Design the scope matrix** (~8 min, Block 3): an insurance client, 5 roles × 6
@@ -31,101 +35,139 @@ home, in this repo: https://github.com/new-programs-ik/fde-curriculum
 
 ---
 
-## 0. See the demo first (2 min)
+## 0. Run the 4 Rungs (from `$0` Offline to Live Hosts)
 
-**New to MCP?** Start with the [small FastMCP teaching version](fastmcp_intro/README.md):
-two real MCP tools, local stdio transport, scope checks, and audit output, with no
-keys or network after dependency setup. Its optional write walkthrough adds
-real local tickets, idempotent replay, and Tenacity backoff. The original
-four-proof demo below is unchanged.
+Full step-by-step details live in [`fastmcp_intro/README.md`](fastmcp_intro/README.md) and
+architecture diagrams in
+[`fastmcp_intro/mcp-architecture-and-request-flow.excalidraw`](fastmcp_intro/mcp-architecture-and-request-flow.excalidraw).
 
-```bash
-cd "$(git rev-parse --show-toplevel)"/codebase/labs/integrate
-python3 mcp_demo.py            # four proofs, end to end
-echo "exit code: $?"           # 0 = everything holds
-```
-Four proofs in one run: the **two-analyst test** (same question, two identities →
-Analyst A (type_a) allowed, Analyst B (type_b) denied, both audited), the **idempotent
-write** (`create_ticket` twice with one key → the original comes back, marked
-`idempotent_replay`), **retry/backoff** against the flaky legacy core (503 on the first
-call), and the **enumeration check** (a nonexistent id denies exactly like an
-out-of-scope id). That is the M3 acceptance criterion in miniature. Read `mcp_demo.py` —
-it is the spec you will re-implement against the live platform.
+### Rung 1 — `$0` Offline Two-Analyst RBAC Proof (Zero Keys, Zero Network)
 
-**LIVE mode (what the instructor runs at ~2:55):** the *same* governed door against the
-deployed platform, with two real scoped analyst keys:
+**With `uv`:**
 
 ```bash
-export MERIDIAN_KEY_A="mrdn_…"   # a type_a-scoped analyst key
-export MERIDIAN_KEY_B="mrdn_…"   # a type_b-scoped analyst key
-python3 mcp_demo.py --live       # defaults to dispute 29
+cd "$(git rev-parse --show-toplevel)"/codebase/labs/integrate/fastmcp_intro
+uv sync
+uv run --offline python demo.py        # or: cd codebase && make mcp
 ```
-200 vs 403 from the real `/api/v1`, a **real** ticket written on dispute 29 (subject
-prefix "Governed-door recommendation"), the `Idempotency-Key` replay proven end to end,
-and the platform's own audit rows via `GET /audit`. A dated verbatim capture of a real
-`--live` run (ticket 9000000019) is in `logs/governed_door_live.txt` —
-that is the output shape you should see. Note: the live seed's ids differ from
-the lab narrative — 29 is the seeded Type-A dispute you saw in the build; 4417 lives in
-the offline mock.
 
-**$0 path:** the whole lab runs locally — the MCP server + mock backends need no cloud.
-Real-IdP OBO wiring (the borrow against your own real login system / OIDC provider) is
-stretch, not floor; the Meridian platform's scoped per-analyst API keys simulate the
-borrow, and the demo above proves the *logic* with zero setup. The managed path
-(AgentCore Gateway/Identity) is described in `codebase/docs/agentcore-deep-dive.md`.
+**Or with `pip` + `venv`:**
+
+```bash
+cd "$(git rev-parse --show-toplevel)"
+python3 -m venv .venv && source .venv/bin/activate
+pip install "fastmcp==4.2.6" "httpx>=0.28,<1" "tenacity>=9,<10" "boto3>=1.43,<2" "pytest>=8,<10"
+cd codebase/labs/integrate/fastmcp_intro
+python demo.py                         # or: cd codebase && make mcp
+```
+
+Proves over real MCP stdio (`initialize` → `tools/list` → `tools/call`):
+1. **Two-analyst scope check:** `lookup_dispute("4417")` succeeds for `analyst_a` (`type_a`) and fails for `analyst_b` (`type_b`).
+2. **Anti-enumeration:** missing `9999` and out-of-scope `4417` return the **exact same** `Access denied` error.
+3. **Shared policy + audit:** both analysts read `search_policy("credit")`, and every allow/deny decision writes structured JSON to `stderr`.
+
+### Rung 2 — Safe-to-Retry Writes + Tenacity Backoff (`localhost:3100`)
+
+With local Postgres + Meridian running (`cd codebase && make up && make web`) and keys saved in `codebase/.env`:
+
+```bash
+cd "$(git rev-parse --show-toplevel)"/codebase
+set -a && source .env && set +a
+
+# Works with either uv or root .venv (pip):
+make mcp-live
+
+# Or directly from codebase/labs/integrate/fastmcp_intro:
+uv run --offline python demo.py --write-demo --dispute 29   # uv
+../../../../.venv/bin/python demo.py --write-demo --dispute 29  # pip (.venv)
+```
+
+Simulates a `503` before the POST (`0.25s` backoff) and a lost response *after* Meridian
+accepts the ticket (`0.50s` backoff), proving `Idempotency-Key` replays the original
+ticket instead of creating duplicates.
+
+### Rung 3 — VS Code GitHub Copilot Host (`.mcp.json`, All 7 Live Tools)
+
+Workspace-root [`.mcp.json`](../../../.mcp.json) registers **`meridianAnalystA`**
+(`--analyst a --live`) and **`meridianAnalystB`** (`--analyst b --live`) for VS Code's
+Copilot harness and Copilot CLI (auto-resolving `MERIDIAN_KEY_A` / `MERIDIAN_KEY_B` from
+gitignored `codebase/.env` so zero secrets sit in git).
+
+Open **Chat: Open Customizations → MCP Servers**, enable `meridianAnalystA`, and ask Copilot
+to triage breached disputes, pull Dispute `29` + Evidence + Customer 360 (`1986`) +
+Transactions (`7419`) + Reg E policy, or verify `Access denied` on Type-B Dispute `1`.
+
+### Rung 4 — Custom Agent Host: Gradio + OpenAI Agents SDK (`chat_ui.py`)
+
+Plug the **exact same unmodified `server.py`** into your own OpenAI Agents SDK app via
+`MCPServerStdio` + `SQLiteSession` (uses the root `.venv` via `pip` or `uv pip`):
+
+```bash
+cd "$(git rev-parse --show-toplevel)"
+# Install once (with pip or uv pip):
+.venv/bin/pip install "openai-agents[litellm]" gradio        # or: uv pip install --python .venv/bin/python "openai-agents[litellm]" gradio
+
+.venv/bin/python codebase/labs/integrate/fastmcp_intro/chat_ui.py --mock   # $0 offline
+.venv/bin/python codebase/labs/integrate/fastmcp_intro/chat_ui.py          # live Bedrock + :3100
+```
+
+Open **`http://127.0.0.1:7860`** to switch between **Analyst A** and **Analyst B** live in
+the browser and inspect collapsible `🔧 MCP · <tool>` cards (plus traces in Arize Phoenix on `:6006`).
 
 ---
 
-## Lab I — the MCP server (in class 0:45–1:55, watched; built by you at home)
+## Lab I — The FastMCP Server (`fastmcp_intro/server.py` + `meridian_api.py`)
 
-Build **one** MCP server exposing four typed tools over three backends
-(core-banking REST, ServiceNow-style tickets, policy doc store):
+Without `--live`, `server.py` exposes the 2-tool `$0` fixture floor (`lookup_dispute`,
+`search_policy`). With `--live`, it exposes **all 7 Meridian `/api/v1` tools**:
 
-| Tool | Notes |
-|---|---|
-| `lookup_dispute(id)` | scope-checked; a nonexistent id denies **exactly like** an out-of-scope id (anti-enumeration), and the denial is audited |
-| `fetch_transactions(id)` | scope-checked; rides through the provided `FlakyLegacyCore` (503 first call) with retry/backoff |
-| `create_ticket(...)` | **idempotency key** — the replay returns the *original* ticket, marked `idempotent_replay` |
-| `search_policy(q)` | read-only, unscoped, still audited |
-
-Requirements: typed args, **retry/backoff** on the flaky legacy backend, **structured
-errors the agent can reason about** (`{"error":"rate_limited","retry_after":2}`, never a
-raw 500), and **an audit row on every access — allowed, denied, or not-found**.
-All four tools are already implemented in `mcp_demo.py` — in class you predict each
-output before the instructor runs it; at home you re-implement them in your fork.
-
-Wire the real backends by swapping the in-memory dicts in `mcp_demo.py` for calls to the live
-platform (`codebase/agent/src/meridian_agent/db.py` / the `/api/v1` REST API) — the file's
-`--live` mode is the worked reference for exactly that swap.
+| Tool | Endpoint | Governance & Resilience |
+|---|---|---|
+| `list_disputes(status, breached_only, limit)` | `GET /api/v1/disputes` | Filtered to the startup analyst's scope (`type_a` or `type_b`) |
+| `lookup_dispute(dispute_id)` | `GET /api/v1/disputes/{id}` | Uniform `Access denied` on `403` and `404` (anti-enumeration) + audited |
+| `get_dispute_evidence(dispute_id)` | `GET /api/v1/disputes/{id}/evidence` | Card network, core banking, and CRM artifacts; uniform `Access denied` |
+| `get_customer_360(customer_id)` | `GET /api/v1/customers/{id}` | Customer profile, accounts, recent txns, and scope-filtered disputes |
+| `list_transactions(account_id, limit)` | `GET /api/v1/transactions` | Recent ledger entries for a numeric `account_id` (e.g., `7419` for dispute `29`) |
+| `search_policy(query)` | `GET /api/v1/policies?q=…` | Unscoped read with multi-word keyword fallback, still audited |
+| `create_ticket(dispute_id, subject, body, idem_key)` | `POST /api/v1/disputes/{id}/tickets` | Verifies `/me` (`scope` + `learnerId`), Tenacity `@retry` on 502/503/504 + `Idempotency-Key` |
 
 **Principle (the topology decision made real):** the agent calls only this one governed door. RBAC is enforced
-in the **deterministic** MCP layer (and DB row-level security) — *never* in the LLM/prompt.
+in the **deterministic** MCP layer and Meridian API — *never* in the LLM prompt.
 
 ---
 
-## Lab II — identity & RBAC (in class 2:10–3:05, watched)
+## Lab II — Identity & RBAC
 
 1. **The borrow — OAuth2 on-behalf-of (OBO):** the analyst signs in at the company's
-   login system (any OIDC IdP — IAM Identity Center, Okta, Keycloak); the agent swaps
-   that login token for one scoped to *that* analyst — acting on their behalf, no
-   standing admin access (the token-exchange standard, RFC 8693).
-2. **Agent identity:** "who is the agent acting as?" — managed form: AgentCore Identity
-   (OAuth token vault); Meridian simulates it with scoped per-analyst API keys.
-3. **Scope enforcement in the MCP layer:** `type_a` → only Type-A records (see `_authorize`).
-4. **Audit:** every call writes `{acting_identity, scope, action, resource, decision}`.
+   login system (IAM Identity Center, Okta, Keycloak); the agent acts on their behalf, no
+   standing admin access (RFC 8693).
+2. **Agent identity:** "who is the agent acting as?" — managed form: AgentCore Identity /
+   Runtime ([`fastmcp_intro/agentcore/`](fastmcp_intro/agentcore/README.md) &
+   [`agentcore_gateway/`](agentcore_gateway/README.md)); Meridian simulates it locally with
+   scoped per-analyst API keys (`MERIDIAN_KEY_A` / `MERIDIAN_KEY_B`).
+3. **Scope enforcement in the MCP + API layers:** `type_a` → only Type-A records; model tool
+   arguments never carry identity or scope.
+4. **Audit:** every call writes `{acting_identity, scope, action, resource, decision}` to `stderr`.
 
 ### The two-analyst test (the centerpiece — instructor-run, you predict)
 The identical question under two differently-scoped accounts → different,
 correctly-filtered answers **and** matching audit entries:
 ```bash
-python3 mcp_demo.py 4417       # mock: Type-A dispute — A allowed, B denied
-python3 mcp_demo.py --live     # the same door against production (dispute 29)
+cd "$(git rev-parse --show-toplevel)"/codebase/labs/integrate/fastmcp_intro
+
+# With uv:
+uv run --offline python demo.py                       # $0 offline: 4417 (Type A) vs 8120 (Type B)
+uv run --offline python demo.py --write-demo          # live :3100: dispute 29 + idempotent replay
+
+# Or with pip (root .venv activated):
+python demo.py
+python demo.py --write-demo
 ```
 - ✅ **Drill 5 (predict → verify):** call analyst B's answer in chat before the run; the
-  `RESULT: PASS ✓ scope holds — different answers + matching audit` line settles it. At
-  home: your M3 must produce this line from your own build.
-- **Poll:** *Where should the filter live — agent, MCP, or system of record?* (Answer: all
-  three; defense in depth. The prompt is advisory, the MCP scope check and DB RLS are enforced.)
+  `PASS: scope, safe denials, and shared policy.` line settles it. At home: your M3 must
+  prove two-analyst isolation + audit in your own build.
+- **Poll:** *Where should the filter live — agent, MCP, or system of record?* (Answer:
+  defense in depth across MCP and the system of record; prompts are advisory, never security boundaries.)
 
 ---
 
@@ -201,7 +243,7 @@ Slack → portal login → dispute 29 → **Linked tickets (23)**. Verbatim log:
 - [ ] **The two-analyst test passes in your own deployment** (different answers + matching audit).
 
 **Stretch:** a third backend; webhook-driven ticket updates; deny-by-default with explicit grants.
-Build it in your fork of this repo: https://github.com/new-programs-ik/fde-curriculum.
+Build it in your fork of this repo.
 
 > Cliffhanger → next: "During user-acceptance testing on staging, a crafted document planted
 > in the policy store injected instructions into the agent. Two failures, one evening:

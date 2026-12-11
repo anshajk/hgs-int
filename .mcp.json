@@ -5,7 +5,7 @@
       "command": "/bin/sh",
       "args": [
         "-c",
-        "root=$(git rev-parse --show-toplevel) && exec \"$root/codebase/labs/integrate/fastmcp_intro/.venv/bin/python\" \"$root/codebase/labs/integrate/fastmcp_intro/server.py\" --analyst a --live"
+        "root=$(git rev-parse --show-toplevel) && py=\"$root/codebase/labs/integrate/fastmcp_intro/.venv/bin/python\"; [ -x \"$py\" ] || py=\"$root/.venv/bin/python\"; exec \"$py\" \"$root/codebase/labs/integrate/fastmcp_intro/server.py\" --analyst a --live"
       ],
       "env": {
         "FASTMCP_LOG_LEVEL": "CRITICAL",
@@ -19,7 +19,7 @@
       "command": "/bin/sh",
       "args": [
         "-c",
-        "root=$(git rev-parse --show-toplevel) && exec \"$root/codebase/labs/integrate/fastmcp_intro/.venv/bin/python\" \"$root/codebase/labs/integrate/fastmcp_intro/server.py\" --analyst b --live"
+        "root=$(git rev-parse --show-toplevel) && py=\"$root/codebase/labs/integrate/fastmcp_intro/.venv/bin/python\"; [ -x \"$py\" ] || py=\"$root/.venv/bin/python\"; exec \"$py\" \"$root/codebase/labs/integrate/fastmcp_intro/server.py\" --analyst b --live"
       ],
       "env": {
         "FASTMCP_LOG_LEVEL": "CRITICAL",

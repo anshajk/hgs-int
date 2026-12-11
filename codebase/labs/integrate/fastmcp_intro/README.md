@@ -25,6 +25,7 @@ Each file has one job:
 | [server.py](server.py) | MCP tool definitions, scope checks, and audit decisions |
 | [meridian_api.py](meridian_api.py) | Local HTTP calls, identity checks, and the retry policy |
 | [demo.py](demo.py) | The client walkthrough and readable output |
+| [chat_ui.py](chat_ui.py) | Conversational Gradio web UI using OpenAI Agents SDK + `MCPServerStdio` |
 
 For the write example, follow these calls:
 
@@ -45,13 +46,28 @@ setup, cleanup, and audit output so each step can focus on its MCP calls.
 
 ## Run it
 
-Requires Python 3.11+ and `uv`. From the repository root:
+Requires Python 3.11+ (with either **`uv`** or standard **`pip` + `venv`**).
+
+**Option A — Using `uv` (from the repository root):**
 
 ```bash
 cd codebase/labs/integrate/fastmcp_intro
 uv sync
 uv run --offline python demo.py
 uv run --offline pytest -q
+```
+
+**Option B — Using `pip` + `venv` (from the repository root):**
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install --upgrade pip
+pip install "fastmcp==4.2.6" "httpx>=0.28,<1" "tenacity>=9,<10" "boto3>=1.43,<2" "pytest>=8,<10"
+
+cd codebase/labs/integrate/fastmcp_intro
+python demo.py
+pytest -q
 ```
 
 `uv sync` downloads dependencies once into this folder's own `.venv`; it does not
@@ -141,8 +157,13 @@ source .env
 set +a
 export MERIDIAN_BASE_URL=http://localhost:3100/api/v1
 cd labs/integrate/fastmcp_intro
+
+# With uv:
 uv sync
 uv run --offline python demo.py --write-demo --dispute 29
+
+# Or with pip (when your .venv is active):
+python demo.py --write-demo --dispute 29
 ```
 
 The client uses exported `MERIDIAN_KEY_A`, or `MERIDIAN_API_KEY` if the former
@@ -283,6 +304,24 @@ gitignored `codebase/.env` / `codebase/.envrc`.
    - *"Investigate dispute 29 end to end: pull the dispute, its evidence, the customer 360 profile, recent account transactions, and the matching Regulation E provisional credit policy."*
    - *"Now try looking up dispute 1."* -> Copilot receives `Access denied` (Type B is outside Analyst A's scope, indistinguishable from a missing ID).
    - *"Create an investigation ticket on dispute 29 summarizing the provisional credit deadline with idempotency key `vscode-demo-29-v1`."* (Run it a second time with the same key to show `replayed: true`!)
+
+### 3. Conversational Gradio Web UI (OpenAI Agents SDK + FastMCP)
+
+To show the **exact same `server.py`** plugged into your own custom agent host
+instead of VS Code, launch [chat_ui.py](chat_ui.py) from the repository root:
+
+```bash
+# Live mode: Bedrock LLM + all 7 live Meridian /api/v1 tools + Arize Phoenix traces
+.venv/bin/python codebase/labs/integrate/fastmcp_intro/chat_ui.py
+
+# $0 offline floor: real MCP stdio against server.py fixtures, zero AWS or API keys
+.venv/bin/python codebase/labs/integrate/fastmcp_intro/chat_ui.py --mock
+```
+
+Open **`http://127.0.0.1:7860`**. Use the **Active Analyst Identity** radio toggle
+(`Analyst A` vs `Analyst B`) to switch RBAC scopes live on screen, expand any
+`🔧 MCP · <tool_name>` accordion to inspect raw tool arguments/results, and watch
+full OpenTelemetry traces in Arize Phoenix (`http://127.0.0.1:6006`).
 
 ## What heavy lifting does `@mcp.tool` do?
 

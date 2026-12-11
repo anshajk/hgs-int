@@ -72,10 +72,10 @@ test: ## the agent's pytest suite
 	cd agent && uv run pytest -q
 
 mcp: ## the governed door, offline: two-analyst RBAC + idempotency + audit
-	cd labs/integrate/fastmcp_intro && uv run --offline python demo.py
+	cd labs/integrate/fastmcp_intro && (if [ -x .venv/bin/python ]; then .venv/bin/python demo.py; elif [ -x ../../../../.venv/bin/python ]; then ../../../../.venv/bin/python demo.py; else uv run --offline python demo.py; fi)
 
 mcp-live: ## the same door against MERIDIAN_BASE_URL (needs MERIDIAN_KEY_A/_B)
-	cd labs/integrate/fastmcp_intro && uv run --offline python demo.py --write-demo --dispute $(DISPUTE)
+	cd labs/integrate/fastmcp_intro && (if [ -x .venv/bin/python ]; then .venv/bin/python demo.py --write-demo --dispute $(DISPUTE); elif [ -x ../../../../.venv/bin/python ]; then ../../../../.venv/bin/python demo.py --write-demo --dispute $(DISPUTE); else uv run --offline python demo.py --write-demo --dispute $(DISPUTE); fi)
 	@echo "==> now refresh $(CONSOLE)/disputes/$(DISPUTE) — the ticket is in Linked tickets"
 
 slack: ## Slack escalation demo — all 7 scenarios, offline, $0
