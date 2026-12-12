@@ -1,6 +1,8 @@
-# Learner AWS Sandbox Deployment (Zero IAM Admin Needed)
+# Optional Stretch: Sandbox AWS Deployment (`learner_aws_stack.sh`)
 
-Use [`learner_aws_stack.sh`](./learner_aws_stack.sh) when deploying into an **instructor-provisioned AWS sandbox account** where you do not have IAM admin permissions to create roles.
+> **Note for Learners:** Deploying the full cloud stack (`EC2 + CloudFront + AgentCore`) is an **optional stretch**, not required for Day 7, Day 9, or any milestone. Your sandbox AWS keys are primarily used for **Bedrock model calls from your laptop** while Meridian runs locally on `http://localhost:3100`.
+
+Use [`learner_aws_stack.sh`](./learner_aws_stack.sh) when testing full cloud deployment inside a sandbox AWS account. If the 3 workload IAM roles (`MeridianConsoleEC2Role`, `MeridianTriageRuntimeRole`, `MeridianMcpRuntimeRole`) do not exist yet, `preflight` automatically attempts `./aws_stack.sh bootstrap-iam` when permitted by the sandbox.
 
 ---
 

@@ -1,6 +1,6 @@
-# 3 · Deploy Meridian & Agents on AWS
+# 3 · Optional / Instructor Reference: Full AWS Stack (Own Account)
 
-> **Using an instructor-provisioned sandbox account (no IAM admin)?** Use **[4 · Learner Sandbox AWS Deploy](04-Learner-Sandbox-AWS-Deploy)** instead.
+> **Learners — Read First:** Full cloud deployment (`EC2 + CloudFront + AgentCore`) is **NOT required** for Day 7, Day 9, or any course milestone. All learner labs run Meridian locally (`localhost:3100`) and call AWS Bedrock from your laptop (**[Page 2](02-Local-Agent-Demos-1-and-2)** & **[Page 5](05-MCP-Demo-and-Chatbot)**). Use this page only if you are the instructor or deploying into your own personal AWS account as an optional stretch.
 
 Why only **Demo 2's** workflow is deployed:
 - **Demo 1** is an incomplete teaching trace (stops before evidence retrieval, guardrails, or write-back). Keep it local.

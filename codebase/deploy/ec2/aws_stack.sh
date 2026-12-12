@@ -17,6 +17,26 @@ CODEBASE_DIR="$(cd "$HERE/../.." && pwd)"
 STATE_FILE="$HERE/.aws_stack_state.json"
 IAM_TEMPLATE_DIR="$HERE/iam"
 
+# Auto-load codebase/aws.env when no explicit AWS profile/key is exported in shell
+if [[ -z "${AWS_ACCESS_KEY_ID:-}" && -z "${AWS_PROFILE:-}" && -f "$CODEBASE_DIR/aws.env" ]]; then
+  while IFS='=' read -r k v || [[ -n "${k:-}" ]]; do
+    k="${k%$'\r'}"
+    v="${v%$'\r'}"
+    k="${k#export }"
+    k="${k// /}"
+    [[ -z "$k" || "$k" == \#* ]] && continue
+    v="${v%\"}"
+    v="${v#\"}"
+    v="${v%\'}"
+    v="${v#\'}"
+    case "$k" in
+      AWS_ACCESS_KEY_ID|AWS_SECRET_ACCESS_KEY|AWS_SESSION_TOKEN|AWS_DEFAULT_REGION|AWS_REGION|BEDROCK_REGION)
+        export "$k=$v"
+        ;;
+    esac
+  done < "$CODEBASE_DIR/aws.env"
+fi
+
 if [[ -z "${AWS_PROFILE:-}" && -z "${AWS_ACCESS_KEY_ID:-}" ]]; then
   if aws configure list-profiles 2>/dev/null | grep -qx 'meridian-dev'; then
     export AWS_PROFILE="meridian-dev"

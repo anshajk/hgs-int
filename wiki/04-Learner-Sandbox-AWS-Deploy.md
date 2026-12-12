@@ -1,8 +1,8 @@
-# 4 · Learner Sandbox AWS Deploy
+# 4 · Optional Stretch: Sandbox AWS Stack Deployment
 
-Use this guide when deploying into an **instructor-provisioned AWS sandbox account** where you do **not** have IAM admin permissions to create roles.
+> **Learners — Read First:** You do **NOT** need to run this script for Day 7, Day 9, or any milestone! Learning-agency AWS sandboxes are provided primarily for **AWS Bedrock model inference** from your laptop (**[Page 2](02-Local-Agent-Demos-1-and-2)** & **[Page 5](05-MCP-Demo-and-Chatbot)** against `http://localhost:3100`). Many agency sandboxes restrict `CloudFront` or `IAM` via SCPs. Only try this optional stretch if your sandbox permits EC2, CloudFront, ECR, and AgentCore.
 
-*(Deploying into your own personal AWS account instead? Follow **[3 · Deploy Everything on AWS](03-Full-AWS-Deployment)**.)*
+*(Deploying into your own personal AWS account instead? Follow **[3 · Full AWS Stack (Own Account)](03-Full-AWS-Deployment)**.)*
 
 **Prerequisites:** Docker Desktop or OrbStack (running), AWS CLI v2, Python 3.11+, `uv`.
 
@@ -10,14 +10,14 @@ Use this guide when deploying into an **instructor-provisioned AWS sandbox accou
 
 ## Step 1 — Load Sandbox Credentials & Set `LEARNER_ID`
 
-Place your instructor-provided keys in `codebase/aws.env` (gitignored; auto-loaded by the script) or export them in your shell:
+Place your sandbox keys in `codebase/aws.env` (gitignored; auto-loaded by the script) or export them in your shell:
 
 ```bash
 cp codebase/aws.env.example codebase/aws.env
 # Fill in AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY (plus AWS_SESSION_TOKEN if given)
 ```
 
-Set a short alphanumeric `LEARNER_ID` so your S3 bucket, ECR repo, Security Group, Secrets, and AgentCore Runtimes never collide with classmates in a shared sandbox:
+Set a short alphanumeric `LEARNER_ID` so your S3 bucket, ECR repo, Security Group, Secrets, and AgentCore Runtimes stay isolated:
 
 ```bash
 export LEARNER_ID=alice    # use your first name / handle (defaults to 'sandbox')
@@ -28,7 +28,7 @@ export AWS_REGION=us-east-1
 
 ## Step 2 — Run Preflight ($0, ~10s)
 
-Verifies your AWS identity, confirms the instructor's 3 pre-baked workload roles exist, checks local Docker, and probes Bedrock (auto-switching to `us.amazon.nova-2-lite-v1:0` if Anthropic Marketplace isn't activated on the sandbox):
+Verifies your AWS identity, **automatically bootstraps the 3 workload IAM roles if missing** (when your sandbox allows `iam:CreateRole`), checks local Docker, and probes Bedrock (auto-switching to `us.amazon.nova-2-lite-v1:0` if Anthropic Marketplace isn't activated):
 
 ```bash
 ./codebase/deploy/ec2/learner_aws_stack.sh preflight

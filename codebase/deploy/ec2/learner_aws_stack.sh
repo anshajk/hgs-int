@@ -22,7 +22,9 @@ CODEBASE_DIR="$(cd "$HERE/../.." && pwd)"
 
 # Auto-load codebase/aws.env if the instructor distributed credentials via aws.env
 if [[ -z "${AWS_ACCESS_KEY_ID:-}" && -z "${AWS_PROFILE:-}" && -f "$CODEBASE_DIR/aws.env" ]]; then
-  while IFS='=' read -r k v; do
+  while IFS='=' read -r k v || [[ -n "${k:-}" ]]; do
+    k="${k%$'\r'}"
+    v="${v%$'\r'}"
     k="${k#export }"
     k="${k// /}"
     [[ -z "$k" || "$k" == \#* ]] && continue
@@ -149,9 +151,15 @@ cmd_preflight() {
     missing=1
   fi
   if [[ "$missing" -eq 1 ]]; then
-    echo "!! Pre-provisioned workload roles are missing in account $ACCOUNT_ID." >&2
-    echo "   Ask your instructor to run once: ./codebase/deploy/ec2/aws_stack.sh bootstrap-iam" >&2
-    exit 1
+    warn "Workload IAM roles not yet created in account $ACCOUNT_ID — attempting automatic one-time bootstrap …"
+    if "$HERE/aws_stack.sh" bootstrap-iam; then
+      echo "  ✓ Bootstrapped workload roles automatically in account $ACCOUNT_ID"
+    else
+      echo "!! Could not create IAM workload roles in sandbox account $ACCOUNT_ID (iam:CreateRole restricted)." >&2
+      echo "   Note: Full AWS stack deployment is an OPTIONAL stretch / instructor demo." >&2
+      echo "   For Day 7 & Day 9 labs, keep Meridian on localhost:3100 and run the local scripts against Bedrock." >&2
+      exit 1
+    fi
   fi
 
   DOCKER_SOCK="${DOCKER_HOST:-}"

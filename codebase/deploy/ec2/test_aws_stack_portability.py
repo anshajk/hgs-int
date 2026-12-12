@@ -121,3 +121,18 @@ def test_learner_sandbox_policy_and_learner_script_exist_and_need_no_iam_admin()
     )
     assert proc.returncode == 2
     assert "preflight" in proc.stderr and "up" in proc.stderr
+
+
+def test_sandbox_scripts_load_aws_env_crlf_and_auto_bootstrap_when_permitted():
+    stack_txt = STACK_SH.read_text()
+    learner_txt = (EC2_DIR / "learner_aws_stack.sh").read_text()
+
+    # Both scripts must auto-load codebase/aws.env and strip Windows CR (\r)
+    assert 'aws.env"' in stack_txt
+    assert "\\r" in stack_txt or "${v%$'\\r'}" in stack_txt
+    assert "\\r" in learner_txt or "${v%$'\\r'}" in learner_txt
+
+    # When roles are missing in a fresh per-learner sandbox, preflight attempts
+    # aws_stack.sh bootstrap-iam automatically before failing closed.
+    assert 'aws_stack.sh" bootstrap-iam' in learner_txt
+

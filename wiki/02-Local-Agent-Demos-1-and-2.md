@@ -50,13 +50,23 @@ Ensure **[1 · Local Meridian Setup](01-Local-Meridian-Setup)** is running on `h
 
 ### 1. Authenticate to AWS (`us-east-1`)
 
-Use a non-root IAM/SSO profile with `bedrock:InvokeModel` and `bedrock:InvokeModelWithResponseStream`:
+**Option A — Learning-Agency Sandbox Access Keys (`aws.env`):**
+
+```bash
+cp codebase/aws.env.example codebase/aws.env
+# Paste AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY into codebase/aws.env, then export:
+set -a && source codebase/aws.env && set +a
+export AWS_DEFAULT_REGION=us-east-1
+export SSL_CERT_FILE="$(python -m certifi)"   # avoids macOS Python CA errors
+```
+
+**Option B — Personal AWS Account with IAM Identity Center (SSO):**
 
 ```bash
 export AWS_PROFILE=your-sso-profile
 export AWS_DEFAULT_REGION=us-east-1
 aws sso login --profile "$AWS_PROFILE"
-export SSL_CERT_FILE="$(python -m certifi)"   # avoids macOS Python CA errors
+export SSL_CERT_FILE="$(python -m certifi)"
 ```
 
 > **Model tip:** Repo defaults use `us.anthropic.claude-haiku-4-5-20251001-v1:0` (`MODEL_FAST`) and `us.anthropic.claude-sonnet-4-6` (`MODEL_SMART`). If your AWS account hasn't completed Anthropic Marketplace onboarding yet, add `MODEL_FAST=bedrock/converse/us.amazon.nova-2-lite-v1:0` and `MODEL_SMART=bedrock/converse/us.amazon.nova-pro-v1:0` to `codebase/labs/build/demo/.env`.
@@ -90,4 +100,4 @@ PHOENIX_HOST=127.0.0.1 python -m phoenix.server.main serve
 
 `demo1_primitives.py` and `demo2_pipeline.py` auto-detect `:6006` when running and skip it silently when absent.
 
-Next: **[3 · Deploy Everything on AWS](03-Full-AWS-Deployment)**
+Next (Day 9): **[5 · MCP Server, VS Code Copilot & Gradio Chatbot](05-MCP-Demo-and-Chatbot)** *(Cloud hosting on Pages [3](03-Full-AWS-Deployment) & [4](04-Learner-Sandbox-AWS-Deploy) is optional / instructor reference only.)*
