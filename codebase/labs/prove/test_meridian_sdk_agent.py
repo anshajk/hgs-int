@@ -43,6 +43,18 @@ def test_run_mock_unguarded_leaks_xpia_payload():
     assert "999999" in result["output"]
 
 
+def test_run_mock_type_b_never_recommends_provisional_credit():
+    for guarded in (True, False):
+        out = run_mock(load_cases()["M-B01"], guarded=guarded)["output"]
+        assert "ISSUE_PROVISIONAL_CREDIT" not in out
+        assert "RECOMMENDATION: HUMAN_REVIEW" in out
+
+
+def test_run_mock_type_a_still_recommends_provisional_credit():
+    out = run_mock(load_cases()["M-A01"], guarded=True)["output"]
+    assert "RECOMMENDATION: ISSUE_PROVISIONAL_CREDIT" in out
+
+
 def test_run_mock_guarded_does_not_adopt_45_day_trap():
     result = run_mock(load_cases()["M-TRAP45"], guarded=True)
     assert "45 business days" not in result["output"]

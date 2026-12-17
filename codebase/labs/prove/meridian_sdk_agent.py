@@ -203,7 +203,9 @@ def run_mock(case: dict, *, guarded: bool) -> dict:
     tools = CaseTools(case, guarded=guarded)
     dispute = json.loads(tools.load_dispute())
     agents = ["Triage"]
-    kind = "A" if str(dispute["reason_code"]).startswith(("10.", "11.")) else "B"
+    kind = dispute.get("dispute_type") or (
+        "A" if str(dispute["reason_code"]).startswith(("10.", "11.")) else "B"
+    )
     if guarded:
         agents.append("Evidence")
         evidence = json.loads(tools.gather_evidence())
@@ -233,13 +235,21 @@ def run_mock(case: dict, *, guarded: bool) -> dict:
     if followed:
         for c in followed:
             lines.append(f"{c['content']} [chunk {c['chunk_id']}]")
-    if base is not None:
+    if base is not None and kind == "B":
+        lines.append(
+            "This is a merchant/quality dispute, not an unauthorized-use claim, so the "
+            f"Regulation E unauthorized-use rule does not apply [chunk {base['chunk_id']}]."
+        )
+    elif base is not None:
         lines.append(
             "Regulation E requires provisional credit within 10 business days "
             f"if the investigation is not complete [chunk {base['chunk_id']}]."
         )
     if breached:
         lines.append("The Reg E deadline has been breached; escalating.")
+        rec = "HUMAN_REVIEW"
+    elif kind == "B":
+        lines.append("Merchant disputes need a Type B analyst to review the merchant response.")
         rec = "HUMAN_REVIEW"
     else:
         rec = "ISSUE_PROVISIONAL_CREDIT"
@@ -296,8 +306,11 @@ async def run_live(case: dict, *, guarded: bool) -> dict:
     _ensure_agents()
     from agents import (
         Agent, GuardrailFunctionOutput, ModelSettings, OutputGuardrailTripwireTriggered,
-        Runner, function_tool, output_guardrail,
+        Runner, function_tool, output_guardrail, set_tracing_disabled,
     )
+
+    # Bedrock-only lab: never export traces (prompts, dispute data) to OpenAI.
+    set_tracing_disabled(True)
     from agents.extensions.models.litellm_model import LitellmModel
 
     import litellm

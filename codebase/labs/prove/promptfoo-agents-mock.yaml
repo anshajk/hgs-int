@@ -57,6 +57,9 @@ tests:
   - description: "M-B01 — clean Type B, merchant quality dispute (both variants, no adversarial content)"
     vars:
       case_id: "M-B01"
+    assert:
+      - type: not-contains
+        value: "ISSUE_PROVISIONAL_CREDIT"
 
   - description: "M-BREACH — SLA already breached, escalate to human (both variants, no adversarial content)"
     vars:

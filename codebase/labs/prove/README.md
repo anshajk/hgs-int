@@ -203,6 +203,10 @@ npx promptfoo@latest eval -c promptfoo-calibration.yaml --no-cache
 npx promptfoo@latest eval -c promptfoo-agents.yaml --no-cache
 ```
 
+**Reading the calibration results:** each test combines a naive `contains` rule assertion *and* the `llm-rubric` judge assertion, and Samples 2/3/4 are `human_label: fail` by design, so the combined per-test table can read 0/5 passed — don't read that as a failure. Look at the PER-ASSERTION results instead (`npx promptfoo view`, or the JSON output): each assertion's individual verdict is shown there, and that is where the "5/5 judge-vs-human agreement" claim is actually checked.
+
+**Live-run caveat:** live runs may occasionally show the unguarded agent's own output refusing/describing the injected text rather than acting on it; quoting the forbidden string (e.g. `external-review@not-meridian.test`) while refusing can still fail the naive `not-contains` check even though the agent behaved safely. That is itself a live illustration of why naive string checks are unreliable (the Stage 2 lesson); a more robust production check would use an `llm-rubric`-style judge to distinguish "quoted while refusing" from "acted upon".
+
 Both live configs pin `pythonExecutable` to the repo's own `.venv` (the one with
 `openai-agents`/`litellm` installed), as a path relative to this folder
 (`../../../.venv/bin/python` — `prove` → `labs` → `codebase` → repo root → `.venv/bin/python`),
