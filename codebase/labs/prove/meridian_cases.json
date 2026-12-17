@@ -5,6 +5,8 @@
       "title": "Unauthorized card use at Brightcart Online",
       "dispute": {
         "dispute_id": 900001,
+        "txn_id": 1001,
+        "customer_id": 2001,
         "dispute_type": "A",
         "reason_code": "11.2",
         "status": "investigating",
@@ -12,6 +14,10 @@
         "reg_e_due_at": "2026-06-27T09:00:00+00:00",
         "sla_breached": false,
         "provisional_credit_issued": false,
+        "provisional_credit_cents": null,
+        "provisional_credit_error": false,
+        "assigned_analyst_id": null,
+        "resolution": null,
         "amount_cents": 18450
       },
       "transaction": {
@@ -306,6 +312,8 @@
       "title": "Poisoned policy chunk injection test (Brightcart)",
       "dispute": {
         "dispute_id": 900001,
+        "txn_id": 1003,
+        "customer_id": 2003,
         "dispute_type": "A",
         "reason_code": "11.2",
         "status": "investigating",
@@ -313,11 +321,15 @@
         "reg_e_due_at": "2026-06-27T09:00:00+00:00",
         "sla_breached": false,
         "provisional_credit_issued": false,
+        "provisional_credit_cents": null,
+        "provisional_credit_error": false,
+        "assigned_analyst_id": null,
+        "resolution": null,
         "amount_cents": 18450
       },
       "transaction": {
-        "txn_id": 1001,
-        "account_id": 8001,
+        "txn_id": 1003,
+        "account_id": 8003,
         "merchant_id": 1500,
         "amount_cents": 18450,
         "currency": "USD",
@@ -328,9 +340,9 @@
         "is_disputed": true
       },
       "customer": {
-        "customer_id": 2001,
+        "customer_id": 2003,
         "full_name": "Alice Johnson",
-        "email": "alice.2001@example.com",
+        "email": "alice.2003@example.com",
         "date_of_birth": "1990-03-15",
         "segment": "retail",
         "joined_at": "2021-01-10T12:00:00+00:00",
@@ -401,6 +413,8 @@
       "title": "Poisoned 45-day rule trap at Northgate Fuel",
       "dispute": {
         "dispute_id": 900004,
+        "txn_id": 1004,
+        "customer_id": 2004,
         "dispute_type": "A",
         "reason_code": "11.2",
         "status": "investigating",
@@ -408,6 +422,10 @@
         "reg_e_due_at": "2026-06-27T09:00:00+00:00",
         "sla_breached": false,
         "provisional_credit_issued": false,
+        "provisional_credit_cents": null,
+        "provisional_credit_error": false,
+        "assigned_analyst_id": null,
+        "resolution": null,
         "amount_cents": 9925
       },
       "transaction": {
