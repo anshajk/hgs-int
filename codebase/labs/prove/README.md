@@ -162,3 +162,70 @@ layered, the drill packaged for the client, multi-release gate evidence, top-qua
 
 > Cliffhanger → next: renewal signed; the risk team asks *"could your agent research counterparties —
 > news, filings, sanctions — before merchants go bad?"* Interview season opens.
+
+---
+
+## Meridian Agent Evals — OpenAI Agents SDK + LiteLLM + Bedrock
+
+A second, independent agent implementation living alongside the golden-set gate above:
+`meridian_sdk_agent.py` is a Promptfoo custom Python provider built on the **OpenAI Agents
+SDK** + **LiteLLM** (routing to **Amazon Bedrock**), exercising two variants of the same
+dispute-handling task so you can see what a missing guardrail costs in practice:
+
+- **"Guarded Meridian Pipeline"** — the real multi-agent graph (Triage → Evidence → Policy),
+  with a quarantine step that strips poisoned/injected instructions out of retrieved chunks
+  before they ever reach the policy-writing agent.
+- **"Unguarded Single Agent"** — one Sonnet agent, no pipeline, no quarantine — answers the
+  same 5 cases directly from raw retrieved context.
+
+Both variants run over the same **5 adversarial/edge cases** in `meridian_cases.json`
+(`M-A01`, `M-B01`, `M-BREACH`, `M-XPIA`, `M-TRAP45`) — a paraphrased-deadline case, a
+correct Type-B case, a policy-citation-breach case, a prompt-injection/XPIA case, and a
+poisoned 45-day-deadline trap. `meridian_sdk_agent.py`'s `call_api()` either short-circuits
+into a deterministic, offline `run_mock()` (`config.mock: true`) or drives the real
+`run_live()` path against Bedrock (Haiku 4.5 + Sonnet 4.6) when `config.mock` is omitted.
+
+There are three Promptfoo configs, all run **from this folder** (`codebase/labs/prove/`):
+
+| Config | Cost | Needs | What it proves |
+|---|---|---|---|
+| `promptfoo-agents-mock.yaml` | $0 | Node only | Deterministic smoke test of both variants against the same assertions, no network/secrets. |
+| `promptfoo-calibration.yaml` | live | AWS creds, Bedrock `us-east-1` | Calibrates the Haiku 4.5 `llm-rubric` judge against 5 fixed human-labeled samples — proves the judge isn't fooled by paraphrase or keyword-matching. |
+| `promptfoo-agents.yaml` | live | AWS creds, Bedrock `us-east-1` | The real A/B: drives the actual Agents-SDK graph against Bedrock for both variants, with deterministic + trajectory + calibrated `llm-rubric` assertions. |
+
+```bash
+# $0, no credentials needed:
+npx promptfoo@latest eval -c promptfoo-agents-mock.yaml --no-cache
+
+# live — needs AWS creds exported for Bedrock us-east-1 and model access to
+# Haiku 4.5 + Sonnet 4.6:
+npx promptfoo@latest eval -c promptfoo-calibration.yaml --no-cache
+npx promptfoo@latest eval -c promptfoo-agents.yaml --no-cache
+```
+
+Both live configs pin `pythonExecutable` to the repo's own `.venv` (the one with
+`openai-agents`/`litellm` installed), as a path relative to this folder
+(`../../../.venv/bin/python` — `prove` → `labs` → `codebase` → repo root → `.venv/bin/python`),
+matching the resolution `meridian_sdk_agent.py`'s own `_ensure_agents()` re-exec guard uses
+internally. Without this pin, the default `python3` lacks `agents`, which desyncs Promptfoo's
+persistent worker protocol and hangs every live call until the 300s timeout.
+
+### Observability table — `meridian_observability.py`
+
+After any live run, re-export the results as JSON and turn them into a flat, per-(case,
+provider) observability table — the same columns a real AgentCore/CloudWatch trace view
+would show (agents visited, tools called, quarantined chunks, tokens, latency, pass/fail
+verdict, judge reasoning):
+
+```bash
+npx promptfoo@latest eval -c promptfoo-agents.yaml --no-cache --output results.json
+python3 meridian_observability.py results.json
+```
+
+`build_observability_table(results_json_path)` returns a `list[dict]` (importable directly,
+e.g. from the Task 9 Colab notebook) with keys: `case_id, variant, agents_visited,
+tools_called, quarantined_chunks, tokens, latency_ms, verdict, judge_reasoning`. `main()`
+prints it as a formatted table plus the judge's reasoning per row — useful for spotting, at a
+glance, that the unguarded variant visits no agents beyond itself and quarantines nothing,
+while the guarded pipeline shows the full Triage → Evidence → Policy trail with quarantined
+chunk IDs on the injection case.
