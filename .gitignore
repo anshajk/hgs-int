@@ -45,3 +45,4 @@ fde-handover-vids-*.zip
 
 # Google Drive export — a copy of the repo for upload, never committed
 IK-FDE-Handover/
+.worktrees/
