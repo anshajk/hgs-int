@@ -49,12 +49,12 @@ providers:
     label: "Unguarded Single Agent"
     config:
       variant: unguarded
-      pythonExecutable: "/Users/art/Projects/acceler/hgscode/HGS-FDE-Curriculum/.worktrees/meridian-agent-evals/.venv/bin/python"
+      pythonExecutable: "../../../.venv/bin/python"
   - id: file://meridian_sdk_agent.py
     label: "Guarded Meridian Pipeline"
     config:
       variant: guarded
-      pythonExecutable: "/Users/art/Projects/acceler/hgscode/HGS-FDE-Curriculum/.worktrees/meridian-agent-evals/.venv/bin/python"
+      pythonExecutable: "../../../.venv/bin/python"
 
 defaultTest:
   assert:
